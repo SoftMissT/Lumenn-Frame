@@ -316,6 +316,8 @@
     "LUMENN_FRAME.Info.NeuralAnchorSet": "{kind} set on {name}.",
     "LUMENN_FRAME.Info.NeuralAnchorCleared": "{kind} cleared from {name}.",
     "LUMENN_FRAME.Info.NeuralCopied": "Address copied: {address}",
+    "LUMENN_FRAME.Info.TransitionBusy": "A scene change is still running. Wait for it to finish.",
+    "LUMENN_FRAME.Info.LiveOnEnter":"Entering changes the scene: the storyboard switched to Live.",
     "LUMENN_FRAME.Warn.NeuralGone": "This destination no longer exists.",
     "LUMENN_FRAME.Warn.NeuralEmpty": "This destination has no node to open.",
     "LUMENN_FRAME.Warn.NeuralNoAnchor": "No {kind} anchor set on the root.",

@@ -2,6 +2,16 @@
 
 As versões 0.0.x permanecem pré-validação de runtime em Foundry real. Semver: 0.0.x até a primeira validação; então 0.1.0.
 
+## [0.2.1] - 2026-11-30
+
+> Correção de navegação: "Entrar" volta a levar à cena. **319 testes Node verdes.** Verificado no Foundry 14.367 isolado (:30001) com o mestre: Edição → "Entrar agora" no Mercado trocou a cena e passou para Ao Vivo; cliques Ao Vivo em Torre do Relógio e Praça Central trocaram a cena; três saltos seguidos sem trava. Cliente do jogador e Foundry 13.350 não testados.
+
+### Fixed
+
+- **"Entrar agora" em Edição não trocava a cena** (menu do nó, HUD de Destinos e âncoras INTRO/OUTPUT): só selecionava o nó, sem aviso. Agora o storyboard passa para Ao Vivo, avisa ("Entrar troca a cena…") e faz o salto real.
+- Salto pedido durante uma troca de cena em andamento agora avisa em vez de ser ignorado em silêncio.
+- Uma falha ao redesenhar no início da transição não deixa mais a navegação travada; a espera pela transição nativa do Foundry tem teto de tempo.
+
 ## [0.2.0] - 2026-11-30
 
 > Importar pacote: um JSON (`lumenn-frame-pack` v1) monta Hive, mini Hives, salas, ligações, áudio e Notas GM, e entrega um Journal de relatório com criados, avisos e falhas. Guia para montar a mesa em `docs/guia-criar-cenarios.md`. **320 testes Node verdes.** Verificado no Foundry 14.367 isolado (:30001) com o mestre: modelo importa sem falhas, imagem faltando e ligação quebrada vão para o relatório, JSON ilegível não trava, console do módulo sem erros. Cliente do jogador e Foundry 13.350 não testados.

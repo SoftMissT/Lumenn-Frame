@@ -3827,7 +3827,6 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         film = null,
     }) {
         this.#transitioning = true;
-        await this.render();
         const effect = filmEffectOf(sceneTrans?.type);
         const filmPayload = effect
             ? {
@@ -3845,6 +3844,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
               }
             : null;
         try {
+            // Dentro do try: se o render falhar, o finally ainda destrava #transitioning.
+            await this.render();
             if (filmPayload) {
                 if (effect === 'video') {
                     // Pré-carga: os jogadores baixam o vídeo antes; o mestre espera a confirmação (até 3 s).
@@ -3970,8 +3971,10 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         });
     }
     /**     * Salto direto: qualquer nó para qualquer nó, sem aresta e sem nó intermediário.     * A trilha é montada de uma vez pela cadeia de `hive-ref`; a transição é única.     * Não cria link, não mexe em portas e não usa aresta como pré-requisito.     */
-    async #jumpTo(graphId, nodeId = null) {
-        if (!LumennCompat.isGM() || this.#transitioning) return;
+    async #jumpTo(graphId, nodeId = null, { enter = false } = {}) {
+        if (!LumennCompat.isGM()) return;
+        if (this.#transitioning)
+            return void ui.notifications.info(game.i18n.localize('LUMENN_FRAME.Info.TransitionBusy'));
         const graphs = LumennGraphStore.getAll();
         const plan = planJump(graphs, graphId, nodeId);
         if (plan.status !== 'found') return void this.#warnJump(plan);
@@ -3979,6 +3982,11 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         const landing = target?.nodes?.find((n) => n.id === plan.nodeId) ?? null;
         if (!target || !landing)
             return void ui.notifications.warn(game.i18n.localize('LUMENN_FRAME.Warn.NeuralGone'));
+        // "Entrar" é um comando explícito: em Edição ele só focava o nó e nada trocava (bug v0.2.0).
+        if (enter && this.#mode !== 'live') {
+            this.#mode = 'live';
+            ui.notifications.info(game.i18n.localize('LUMENN_FRAME.Info.LiveOnEnter'));
+        }
         if (this.#mode !== 'live') {
             if (plan.graphId !== this.#graphId) await this.#switchGraph(plan.graphId);
             this.#selected = {
@@ -4013,7 +4021,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             };
             return void this.render();
         }
-        if (plan.graphId === this.#graphId && plan.nodeId === current?.activeNodeId) return;
+        if (plan.graphId === this.#graphId && plan.nodeId === current?.activeNodeId)
+            return void this.render();
         if (plan.kind === 'hive-entry' && this.#warnHivePending(target)) return;
         const trail = this.#jumpTrail(plan.graphId, plan.nodeId, false, graphs);
         const cfg =
@@ -4172,7 +4181,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             );
         if (anchor.status !== 'found')
             return void ui.notifications.warn(L('LUMENN_FRAME.Warn.NeuralAnchorGone'));
-        return this.#jumpTo(anchor.graphId, anchor.nodeId);
+        return this.#jumpTo(anchor.graphId, anchor.nodeId, { enter: true });
     }
     /** Inspector na seção de transição: aresta ativa→nó, senão a primeira que toca o nó. */
     #configureNodeTransition(node) {
@@ -4319,7 +4328,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.#contextMenu = menu;
     }
     async #nodeMenuAction(action, node) {
-        if (action === 'enter') return this.#jumpTo(this.#graphId, node.id);
+        if (action === 'enter') return this.#jumpTo(this.#graphId, node.id, { enter: true });
         if (action === 'transition') return this.#configureNodeTransition(node);
         if (action === 'intro' || action === 'output') {
             const L = (k) => game.i18n.localize(k);
@@ -4392,7 +4401,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             enter: (entry) => {
                 const plan = planJump(LumennGraphStore.getAll(), entry.graphId, entry.nodeId);
                 if (plan.status !== 'found') return this.#warnJump(plan);
-                return this.#jumpTo(plan.graphId, plan.nodeId);
+                return this.#jumpTo(plan.graphId, plan.nodeId, { enter: true });
             },
             onClosed: () => {
                 if (this.#destinationsHud === hud) this.#destinationsHud = null;

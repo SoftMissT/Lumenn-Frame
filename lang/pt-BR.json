@@ -316,6 +316,8 @@
     "LUMENN_FRAME.Info.NeuralAnchorSet": "{kind} definido em {name}.",
     "LUMENN_FRAME.Info.NeuralAnchorCleared": "{kind} removido de {name}.",
     "LUMENN_FRAME.Info.NeuralCopied": "Endereço copiado: {address}",
+    "LUMENN_FRAME.Info.TransitionBusy": "Uma troca de cena ainda está em andamento. Aguarde o fim dela.",
+    "LUMENN_FRAME.Info.LiveOnEnter":"Entrar troca a cena: o storyboard passou para Ao Vivo.",
     "LUMENN_FRAME.Warn.NeuralGone": "Este destino não existe mais.",
     "LUMENN_FRAME.Warn.NeuralEmpty": "Este destino não tem nó para abrir.",
     "LUMENN_FRAME.Warn.NeuralNoAnchor": "Nenhuma âncora {kind} definida na raiz.",

@@ -250,7 +250,9 @@ export const LumennCompat = {
         const t1 = performance.now();
         while (!canvas.transition?.isRunning && performance.now() - t1 < startWindow)
             await sleep(16);
-        if (canvas.transition?.isRunning) await canvas.transition.promise;
+        // Teto: uma transição nativa que nunca resolve não pode travar a navegação para sempre.
+        if (canvas.transition?.isRunning)
+            await Promise.race([canvas.transition.promise, sleep(timeout)]);
     },
     async runSceneTransition({
         scene,

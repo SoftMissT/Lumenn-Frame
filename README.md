@@ -227,6 +227,26 @@ um distrito com salas.
 *Dentro de uma Hive, o Inspector mostra a **Capa da Hive**, as **portas** (com a
 sala de cada uma) e as transições de entrada e saída.*
 
+### Importar pacote
+
+Um **pacote** (`lumenn-frame-pack` v1) é um arquivo JSON que monta uma Hive
+inteira de uma vez: mini Hives, salas, ligações, música e Nota GM. As Scenes
+nascem das imagens do pacote ou são reaproveitadas pelo nome.
+
+- **Importar pacote…**, no Inspector, junto de **Importar Hive…** (modo Edição,
+  só o GM), lê o arquivo e abre a Hive criada. **Modelo de pacote** baixa um
+  exemplo comentado; no app desktop, mostra onde o arquivo está no módulo.
+- Toda importação grava um Journal **Relatório** com o que foi criado, os avisos
+  e as falhas, cada um com o campo do pacote. Só o GM vê. JSON ilegível não
+  trava: vira `E_JSON_INVALID` no relatório.
+- **Ligações fundidas:** uma ligação repetida, ou duas ligações da mesma origem
+  para salas da mesma mini Hive, viram uma só (`W_LINK_MERGED`); a primeira
+  define a porta. A condição e o motivo da fundida continuam na **Nota GM** da
+  sala de origem, marcados `[fundida em <id>]`.
+- Pela API: `game.modules.get('lumenn-frame').api.importPack(texto, { open, fileName })`.
+- Formato: [docs/pack-format.md](docs/pack-format.md). Como montar a mesa:
+  [docs/guia-criar-cenarios.md](docs/guia-criar-cenarios.md).
+
 ## Modo Ao Vivo
 
 - Só o **GM** conduz. Clique em qualquer cena para ir direto a ela. O botão
@@ -628,6 +648,27 @@ Hive** button.*
 
 *Inside a Hive, the Inspector shows the **Hive cover**, the **ports** (with each
 one's room) and the entry and exit transitions.*
+
+### Import a pack
+
+A **pack** (`lumenn-frame-pack` v1) is a JSON file that builds a whole Hive at
+once: mini Hives, rooms, links, music and GM note. Scenes are made from the
+pack's images or reused by name.
+
+- **Import pack…**, in the Inspector, next to **Import Hive…** (Edit mode, GM
+  only), reads the file and opens the new Hive. **Pack template** downloads a
+  commented example; in the desktop app, it shows where the file is in the
+  module.
+- Every import writes a Journal named `Relatório · <pack> · <date>` with what
+  was created, the warnings and the failures, each with its pack field. Only the GM sees it. Unreadable
+  JSON does not hang: it becomes `E_JSON_INVALID` in the report.
+- **Merged links:** a repeated link, or two links from the same origin to rooms
+  of the same mini Hive, become one (`W_LINK_MERGED`); the first one sets the
+  port. The merged link's condition and reason stay in the source room's **GM
+  note**, marked `[fundida em <id>]`.
+- From the API: `game.modules.get('lumenn-frame').api.importPack(text, { open, fileName })`.
+- Format: [docs/pack-format.md](docs/pack-format.md) (pt-BR). How to build the
+  table: [docs/guia-criar-cenarios.md](docs/guia-criar-cenarios.md) (pt-BR).
 
 ## Live mode
 

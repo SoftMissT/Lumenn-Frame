@@ -72,6 +72,7 @@ import { flowTwins, linkBetween, linkedFrom } from './links.mjs';
 import { hiveMap } from './hive-map.mjs';
 import { LumennStudioPanel } from './transition-studio.mjs';
 import { TITLE_FONTS } from './fonts.mjs';
+import { importPackText } from './pack-import.mjs';
 /** Grupos do seletor de transição por intenção (ids que não existirem no Foundry somem sozinhos). */
 const TRANSITION_GROUPS = Object.freeze({
     motion: [
@@ -1156,6 +1157,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 hiveOpen: L('LUMENN_FRAME.Hive.Open'),
                 hiveExport: L('LUMENN_FRAME.Hive.Export'),
                 hiveImport: L('LUMENN_FRAME.Hive.Import'),
+                packImport: L('LUMENN_FRAME.Pack.Import'),
+                packTemplate: L('LUMENN_FRAME.Pack.Template'),
                 hivePending: L('LUMENN_FRAME.Hive.Pending'),
                 hivePendingHint: L('LUMENN_FRAME.Hive.PendingHint'),
                 hiveRelink: L('LUMENN_FRAME.Hive.Relink'),
@@ -3398,6 +3401,10 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             await this.#groupToHive(this.#selected.id);
         } else if (action.startsWith('hive-')) {
             await this.#hiveAction(action, e.currentTarget.dataset);
+        } else if (action === 'pack-import') {
+            await this.#importPack();
+        } else if (action === 'pack-template') {
+            await this.#downloadPackTemplate();
         } else if (action === 'set-initial') {
             LumennGraphStore.setActiveNode(this.#graphId, this.#selected.id).then(() =>
                 this.render()
@@ -5230,6 +5237,74 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         };
         this.#fitPending = true;
         this.render();
+    }
+    /** Pacote lumenn-frame-pack: validação, plano, Scenes e relatório ficam em pack-import.mjs. */
+    async #importPack() {
+        const L = (k) => game.i18n.localize(k);
+        const file = await foundry.applications.api.DialogV2.prompt({
+            window: {
+                title: L('LUMENN_FRAME.Pack.ImportTitle'),
+            },
+            content: `<p>${L('LUMENN_FRAME.Pack.ImportHint')}</p><input type="file" name="file" accept=".json,application/json">`,
+            ok: {
+                label: L('LUMENN_FRAME.Pack.Import'),
+                callback: (ev, btn) => btn.form.elements.file.files[0] ?? null,
+            },
+            rejectClose: false,
+        });
+        if (!file || typeof file.text !== 'function') return;
+        let text;
+        try {
+            text = await file.text();
+        } catch (error) {
+            return void ui.notifications.warn(
+                game.i18n.format('LUMENN_FRAME.Pack.ReadFailed', {
+                    error: String(error?.message ?? error),
+                })
+            );
+        }
+        // JSON inválido não lança: vira E_JSON_INVALID no relatório.
+        const result = await importPackText(text, {
+            fileName: file.name ?? '',
+        });
+        if (!result?.written) return;
+        const rootId = result.rootGraphId;
+        if (rootId && LumennGraphStore.getGraph(rootId)) {
+            this.#graphId = rootId;
+            this.#resetTrail();
+            this.#selected = {
+                kind: null,
+                id: null,
+            };
+            this.#fitPending = true;
+        }
+        this.render();
+    }
+    /** Baixa o modelo comentado. No app desktop o link `blob:` não baixa: mostra onde o arquivo está. */
+    async #downloadPackTemplate() {
+        const path = `modules/${MODULE_ID}/templates/pack-template.json`;
+        if (this.#isDesktop())
+            return void ui.notifications.info(
+                game.i18n.format('LUMENN_FRAME.Pack.TemplatePath', {
+                    path,
+                }),
+                {
+                    permanent: true,
+                }
+            );
+        try {
+            const response = await fetch(foundry.utils.getRoute?.(path) ?? path, {
+                cache: 'no-cache',
+            });
+            if (!response.ok) throw new Error(`HTTP ${response.status}`);
+            foundry.utils.saveDataToFile(await response.text(), 'application/json', 'lumenn-pack-modelo.json');
+        } catch (error) {
+            ui.notifications.warn(
+                game.i18n.format('LUMENN_FRAME.Pack.TemplateFailed', {
+                    error: String(error?.message ?? error),
+                })
+            );
+        }
     }
     #nodeLabel(node) {
         if (node.type === 'group')

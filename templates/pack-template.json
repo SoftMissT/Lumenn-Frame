@@ -1,0 +1,146 @@
+{
+    "_leia-me": [
+        "Exemplo editorial fictício do formato lumenn-frame-pack v1. Copie, troque nomes, textos e imagens e importe pelo botão 'Importar pacote' do inspector (só o GM).",
+        "Chaves que começam com _ são comentários: o importador ignora em qualquer nível.",
+        "Formato completo: docs/pack-format.md. Para montar a mesa: docs/guia-criar-cenarios.md.",
+        "O modelo importa sem falhas em qualquer mundo. A música da Galeria vem comentada (_music): crie a playlist 'Galeria (exemplo Lumenn)' e troque _music por music para ativá-la. Áudio com nome que não existe vira E_AUDIO_NOT_FOUND e o resto é criado."
+    ],
+    "_audiencia": "Nomes (name) de Hive, sala e ligação ficam nos dados que o cliente do jogador recebe: não ponha spoiler em name. gmNote fica escondido na interface, mas o armazenamento do mundo pode expor o texto (o relatório avisa com W_GM_NOTE).",
+    "format": "lumenn-frame-pack",
+    "schemaVersion": 1,
+    "name": "Estação (exemplo)",
+    "defaults": {
+        "_doc": "Durações em segundos. sceneMatch 'reuse' reaproveita a Scene do mundo quando existe exatamente 1 com o mesmo nome; 'create' sempre cria. Sala com sceneName sempre tenta reaproveitar.",
+        "transition": { "type": "fade", "duration": 1.2 },
+        "visitable": false,
+        "sceneMatch": "reuse"
+    },
+    "hives": [
+        {
+            "id": "estacao",
+            "name": "Estação",
+            "parent": null,
+            "_doc": "Hive raiz (parent null). A sala com intro true é onde a Hive abre: aqui, o Saguão.",
+            "_nota": "Música de Hive herdada pelas salas não existe no formato v1. Cada sala declara o próprio audio; veja a Galeria.",
+            "rooms": [
+                {
+                    "id": "saguao",
+                    "name": "Saguão",
+                    "image": "modules/lumenn-frame/assets/lumenn_frame.webp",
+                    "intro": true,
+                    "fallback": "Se a imagem não carregar: um saguão alto, de vidro e ferro, com um relógio grande sobre as catracas.",
+                    "ref": {
+                        "_doc": "Três IDs distintos: o canônico do Local, o editorial da Scene e o do beat.",
+                        "local": "LOC-ESTACAO-CENTRAL",
+                        "scene": "CENA-01-SAGUAO",
+                        "beat": "BEAT-01-CHEGADA"
+                    },
+                    "_direcao": "narration descreve o que pode ser percebido: não define sentimentos, ações nem conhecimentos secretos dos personagens.",
+                    "narration": "Ar morno, cheiro de ferro e café. O relógio sobre as catracas está parado em 4:17; o painel de partidas continua rolando.",
+                    "tryHint": "Quem examinar o relógio pode tentar descobrir por que ele parou.",
+                    "beat": {
+                        "_doc": "emotion é a intenção de direção da cena, nunca a reação obrigatória dos personagens.",
+                        "emotion": "expectativa",
+                        "pace": "slow"
+                    },
+                    "shot": { "scale": "wide", "focus": "o relógio parado" },
+                    "palette": ["#1b2a41", "#c9a227"],
+                    "motif": "relógio parado em 4:17",
+                    "time": "present",
+                    "offscreen": "Na plataforma, o trem das 4:20 já está de portas abertas.",
+                    "rules": ["Todos os relógios da estação marcam a mesma hora."],
+                    "_retratos": "portraits: imagens de NPCs da sala; retrato que não existir sai da Nota GM e vira E_IMAGE_NOT_FOUND só dele.",
+                    "portraits": ["modules/lumenn-frame/assets/brand/lumenn-mark.png"]
+                },
+                {
+                    "id": "plataforma",
+                    "name": "Plataforma",
+                    "image": "modules/lumenn-frame/assets/lumenn_frame.webp",
+                    "fallback": "Se a imagem não carregar: uma plataforma estreita, trilhos à esquerda e um trem parado de portas abertas.",
+                    "ref": {
+                        "local": "LOC-ESTACAO-CENTRAL",
+                        "scene": "CENA-02-PLATAFORMA",
+                        "beat": "BEAT-02-EMBARQUE"
+                    },
+                    "narration": "O apito soa duas vezes. As portas do trem continuam abertas e o painel mostra 'Partida: 4:20'.",
+                    "beat": { "emotion": "urgência", "pace": "fast" },
+                    "shot": { "scale": "medium", "focus": "as portas abertas do trem" },
+                    "_regras": "Mesmo ref.local do Saguão com as mesmas leis: sem W_RULE_CONFLICT.",
+                    "rules": ["Todos os relógios da estação marcam a mesma hora."],
+                    "gmNote": "O maquinista sabe por que os relógios pararam; só conta se alguém perguntar pela hora."
+                }
+            ]
+        },
+        {
+            "id": "subsolo",
+            "name": "Subsolo",
+            "parent": "estacao",
+            "_doc": "Mini Hive: parent aponta para a Hive pai e vira um nó Hive dentro dela.",
+            "rooms": [
+                {
+                    "id": "galeria",
+                    "name": "Galeria",
+                    "image": "modules/lumenn-frame/assets/stingers/ink.webp",
+                    "audio": {
+                        "_doc": "Áudio por nome do mundo. music tenta playlist e depois faixa; sfx tenta faixa e depois playlist. Nome com mais de um candidato vira E_AUDIO_NOT_FOUND.",
+                        "_music": "Galeria (exemplo Lumenn)",
+                        "_como-ativar": "A Galeria tem música própria no plano. Crie no mundo a playlist 'Galeria (exemplo Lumenn)' e troque _music por music. Comentada, o modelo importa sem falhas em qualquer mundo.",
+                        "sfx": []
+                    },
+                    "fallback": "Se a imagem não carregar: um corredor baixo de azulejos brancos, com cartazes antigos descolando das paredes.",
+                    "ref": {
+                        "local": "LOC-SUBSOLO-GALERIA",
+                        "scene": "CENA-03-GALERIA",
+                        "beat": "BEAT-03-DESCIDA"
+                    },
+                    "narration": "Azulejos brancos, luz fria e um zumbido de ventilação. Os cartazes anunciam viagens com datas de décadas atrás.",
+                    "beat": { "emotion": "inquietação", "pace": "steady" },
+                    "time": "present"
+                }
+            ]
+        },
+        {
+            "id": "tuneis",
+            "name": "Túneis de Serviço",
+            "parent": "estacao",
+            "_doc": "Segunda mini Hive, irmã do Subsolo: ligação entre irmãs é suportada.",
+            "rooms": [
+                {
+                    "id": "tunel-norte",
+                    "name": "Túnel Norte",
+                    "image": "modules/lumenn-frame/assets/stingers/leak.webp",
+                    "fallback": "Se a imagem não carregar: um túnel escuro com uma luz de manutenção piscando ao fundo."
+                }
+            ]
+        }
+    ],
+    "links": [
+        {
+            "id": "saguao-plataforma",
+            "from": "saguao",
+            "to": "plataforma",
+            "_doc": "FLOW é ida e volta: uma ligação basta. Uma segunda plataforma → saguao seria fundida nesta (W_LINK_MERGED), com a condição e o motivo dela preservados na Nota GM.",
+            "transition": {
+                "type": "lumenn-cross-dissolve",
+                "duration": 1.5,
+                "reason": "Mesmo lugar, poucos passos: o dissolver mantém a continuidade."
+            }
+        },
+        {
+            "id": "descida-galeria",
+            "from": "plataforma",
+            "to": "galeria",
+            "oneWay": true,
+            "_doc": "Mão única: o relatório avisa W_ONE_WAY. A aresta FLOW continua de ida e volta; a volta fica com o GM.",
+            "condition": "Salto direto do GM: só quando o trem partir sem o grupo.",
+            "transition": { "type": "dip", "duration": 1, "reason": "Corte para o escuro marca a mudança de andar." }
+        },
+        {
+            "id": "galeria-tunel",
+            "from": "galeria",
+            "to": "tunel-norte",
+            "_doc": "Ligação entre duas mini Hives irmãs: vira saída do Subsolo e entrada dos Túneis.",
+            "transition": { "type": "cut" }
+        }
+    ]
+}

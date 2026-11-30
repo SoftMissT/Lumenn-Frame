@@ -2,7 +2,17 @@
 
 As versões 0.0.x permanecem pré-validação de runtime em Foundry real. Semver: 0.0.x até a primeira validação; então 0.1.0.
 
-## [Unreleased]
+## [0.2.0] - 2026-11-30
+
+> Importar pacote: um JSON (`lumenn-frame-pack` v1) monta Hive, mini Hives, salas, ligações, áudio e Notas GM, e entrega um Journal de relatório com criados, avisos e falhas. Guia para montar a mesa em `docs/guia-criar-cenarios.md`. **320 testes Node verdes.** Verificado no Foundry 14.367 isolado (:30001) com o mestre: modelo importa sem falhas, imagem faltando e ligação quebrada vão para o relatório, JSON ilegível não trava, console do módulo sem erros. Cliente do jogador e Foundry 13.350 não testados.
+
+### Added
+
+- **Importar pacote** (`lumenn-frame-pack` v1): um JSON monta uma Hive com mini Hives, salas, ligações, música, SFX e Nota GM numa escrita só (`LumennGraphStore.importGraphs`). As Scenes nascem das imagens do pacote (`active: false`, `navigation: false`) ou são reaproveitadas pelo nome. Botões **Importar pacote…** e **Modelo de pacote** no Inspector (modo Edição, só o GM) e `api.importPack(texto, { open, fileName })`.
+- **Relatório**: toda importação grava um JournalEntry "Relatório · <pacote> · <data>" só para o GM (`ownership.default = NONE`), com criados, avisos e falhas, cada um com o campo do pacote. JSON ilegível vira `E_JSON_INVALID` e não trava; imagem que falta ou ligação para id inexistente aparecem no relatório e o resto é criado.
+- **Ligações fundidas**: ligação repetida, ou duas ligações da mesma origem para salas da mesma mini Hive, viram uma só (`W_LINK_MERGED`); a condição e o motivo da fundida continuam na Nota GM da sala de origem, marcados `[fundida em <id>]`.
+- **Modelo comentado** `templates/pack-template.json` (exemplo editorial fictício, com Direção de cena; importa sem falhas em qualquer mundo, com a música da Galeria comentada até existir a playlist) e o formato em `docs/pack-format.md`, que aponta para `docs/guia-criar-cenarios.md`.
+- Módulos puros com testes: `pack-schema`, `pack-plan`, `pack-report`, `pack-import` (com stubs do Foundry) e o teste do modelo.
 
 ## [0.1.5] - 2026-11-17
 

@@ -348,6 +348,29 @@ export class LumennGraphStore {
         await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, data);
         return graph;
     }
+    /**
+     * Grava os grafos de um pacote (`planPack`) numa escrita só. GM-only; tudo ou nada:
+     * id já usado no mundo ou repetido no lote recusa o lote inteiro. Aplica `#autoPorts`.
+     */
+    static async importGraphs(graphs) {
+        if (!game.user.isGM || !Array.isArray(graphs) || !graphs.length) return null;
+        const data = foundry.utils.duplicate(
+            game.settings.get(MODULE_ID, LumennGraphStore.#GRAPHS_KEY)
+        );
+        const taken = new Set(data.graphs.map((candidate) => candidate.id));
+        const copies = [];
+        for (const graph of graphs) {
+            if (!graph?.id || taken.has(graph.id) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges))
+                return null;
+            taken.add(graph.id);
+            const copy = foundry.utils.duplicate(graph);
+            LumennGraphStore.#autoPorts(copy);
+            copies.push(copy);
+        }
+        data.graphs.push(...copies);
+        await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, data);
+        return copies;
+    }
     /** Trilha de execução (níveis de Hive abaixo da raiz), gravada no storyboard-pai. */
     static getLiveTrail(rootId) {
         const trail = this.getGraph(rootId)?.liveTrail;

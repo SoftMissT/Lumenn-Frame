@@ -10,6 +10,7 @@ import { registerLumennFonts } from './fonts.mjs';
 import { presetById, TRANSITION_PRESETS } from './transition-presets.mjs';
 import { filmIn, filmNotifyReady, filmOut, filmPrepare } from './film-transitions.mjs';
 import { handleVisitMessage, LumennVisits, openVisitPicker, registerVisits } from './visit-ui.mjs';
+import { importPackText } from './pack-import.mjs';
 const MODULE_ID = 'lumenn-frame';
 Hooks.once('init', () => {
     registerLumennTransitions();
@@ -35,6 +36,10 @@ Hooks.once('init', () => {
                 return false;
             }
             return app.applyTransitionPreset(preset);
+        },
+        /** Importa um pacote lumenn-frame-pack (texto JSON). Só o GM; o relatório vira um Journal. */
+        importPack(text, options = {}) {
+            return importPackText(text, options);
         },
         transitionPresets: TRANSITION_PRESETS,
         LumennAudioEngine,

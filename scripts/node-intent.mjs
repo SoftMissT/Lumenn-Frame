@@ -18,6 +18,8 @@ export function jumpDetail(nodeType, { isActive = false } = {}) {
             return 'hive';
         case 'encounter':
             return 'encounter';
+        case 'portal':
+            return 'portal';
         default:
             return 'select';
     }

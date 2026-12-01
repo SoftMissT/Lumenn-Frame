@@ -317,7 +317,9 @@
     "LUMENN_FRAME.Info.NeuralAnchorCleared": "{kind} removido de {name}.",
     "LUMENN_FRAME.Info.NeuralCopied": "Endereço copiado: {address}",
     "LUMENN_FRAME.Info.TransitionBusy": "Uma troca de cena ainda está em andamento. Aguarde o fim dela.",
-    "LUMENN_FRAME.Info.LiveOnEnter":"Entrar troca a cena: o storyboard passou para Ao Vivo.",
+    "LUMENN_FRAME.Info.LiveOnEnter": "Entrar troca a cena: o storyboard passou para Ao Vivo.",
+    "LUMENN_FRAME.Info.AutoLinked": "Ligação criada em {graph}: {from} ↔ {to}. Abra {graph} e clique nela para dar nome, condição e transição.",
+    "LUMENN_FRAME.Warn.NoSceneHere": "{room} não tem Scene vinculada: a tela continua na Scene anterior.",
     "LUMENN_FRAME.Warn.NeuralGone": "Este destino não existe mais.",
     "LUMENN_FRAME.Warn.NeuralEmpty": "Este destino não tem nó para abrir.",
     "LUMENN_FRAME.Warn.NeuralNoAnchor": "Nenhuma âncora {kind} definida na raiz.",
@@ -524,5 +526,15 @@
     "LUMENN_FRAME.Notes.Anchor": "Anexar a um nó",
     "LUMENN_FRAME.Notes.AnchorNone": "(nenhum: nota solta)",
     "LUMENN_FRAME.Notes.WorldHint": "Só o mestre vê as Notas no jogo, mas o texto fica nas configurações do mundo: não guarde segredos que um jogador técnico não possa ler.",
-    "LUMENN_FRAME.Visit.FallbackPreview": "Não deu para levar você à cena; mostrando a imagem dela."
+    "LUMENN_FRAME.Visit.FallbackPreview": "Não deu para levar você à cena; mostrando a imagem dela.",
+    "LUMENN_FRAME.Inspector.RouteName": "Nome da rota",
+    "LUMENN_FRAME.Inspector.RouteNameHint": "Ex.: Circulação autorizada",
+    "LUMENN_FRAME.Inspector.RouteCondition": "Condição (só o GM vê)",
+    "LUMENN_FRAME.Inspector.RouteConditionHint": "Ex.: só com permissão de ingresso",
+    "LUMENN_FRAME.Inspector.RouteBothWays": "Esta ligação vale nos dois sentidos: a mesma transição na ida e na volta.",
+    "LUMENN_FRAME.Info.RouteCondition": "Rota {route}: {condition}",
+    "LUMENN_FRAME.Portal.Badge": "Portal",
+    "LUMENN_FRAME.Portal.Missing": "destino sumiu",
+    "LUMENN_FRAME.Info.AutoPortal": "Portal criado em {graph}: {from} → {to}. Clique na ligação para dar nome, condição e transição.",
+    "LUMENN_FRAME.Intent.jump.portal": "Clique: atravessar o portal"
 }

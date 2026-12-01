@@ -550,6 +550,10 @@ export function planPack(pack, resolved, newId, options = {}) {
         plan.pairs.set(pairKey, link);
         linkNote(from, to, link);
         const edge = { id: newId('edge'), type: 'flow', from: a.nodeId, to: b.nodeId, transition: transitionFor(link) };
+        // Nome da rota (o "id" do arquivo, se não vier label) e a condição ficam na própria aresta,
+        // visíveis no Inspector da ligação; a Nota GM continua com o resumo.
+        edge.label = link.label ?? link.id;
+        if (link.condition) edge.condition = link.condition;
         if (a.via) {
             const inner = plans.get(a.via);
             const port = {

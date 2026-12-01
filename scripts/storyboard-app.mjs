@@ -69,6 +69,7 @@ import {
     prune as pruneSelection,
 } from './selection-model.mjs';
 import { flowTwins, linkBetween, linkedFrom } from './links.mjs';
+import { planAutoLink } from './auto-link.mjs';
 import { hiveMap } from './hive-map.mjs';
 import { LumennStudioPanel } from './transition-studio.mjs';
 import { TITLE_FONTS } from './fonts.mjs';
@@ -145,6 +146,11 @@ const NODE_SIZES = {
         compact: [210, 120],
         normal: [270, 150],
         large: [340, 190],
+    },
+    portal: {
+        compact: [200, 96],
+        normal: [250, 120],
+        large: [320, 150],
     },
 };
 const COLORS = [
@@ -627,7 +633,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     #attachDrop(nodeId, doc) {
         const node = LumennGraphStore.getNode(this.#graphId, nodeId);
         if (!node) return;
-        if (node.type === 'group' || node.type === 'hive-ref' || node.type === 'encounter') {
+        if (['group', 'hive-ref', 'encounter', 'portal'].includes(node.type)) {
             ui.notifications.warn(game.i18n.localize('LUMENN_FRAME.Group.DropUnsupported'));
             return;
         }
@@ -998,6 +1004,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                     : 'event';
                 out.encTitle = n.data?.title || L('LUMENN_FRAME.Encounter.Default');
                 out.encTypeLabel = L(`LUMENN_FRAME.Encounter.${kind}`);
+            } else if (n.type === 'portal') {
+                out.portalLabel = this.#nodeLabel(n);
             }
             return out;
         });
@@ -1137,6 +1145,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 v14Native: L('LUMENN_FRAME.Inspector.Native'),
                 fallbackMode: L('LUMENN_FRAME.Inspector.FallbackMode'),
                 hiveBadge: L('LUMENN_FRAME.Hive.Badge'),
+                portalBadge: L('LUMENN_FRAME.Portal.Badge'),
                 hiveSection: L('LUMENN_FRAME.Hive.Section'),
                 hiveMark: L('LUMENN_FRAME.Hive.Mark'),
                 hiveUnmark: L('LUMENN_FRAME.Hive.Unmark'),
@@ -1234,6 +1243,11 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 groupUnlock: L('LUMENN_FRAME.Group.Unlock'),
                 groupToggle: L('LUMENN_FRAME.Group.Toggle'),
                 flowEdge: L('LUMENN_FRAME.Inspector.FlowEdge'),
+                routeName: L('LUMENN_FRAME.Inspector.RouteName'),
+                routeNameHint: L('LUMENN_FRAME.Inspector.RouteNameHint'),
+                routeCondition: L('LUMENN_FRAME.Inspector.RouteCondition'),
+                routeConditionHint: L('LUMENN_FRAME.Inspector.RouteConditionHint'),
+                routeBothWays: L('LUMENN_FRAME.Inspector.RouteBothWays'),
                 audioEdge: L('LUMENN_FRAME.Inspector.AudioEdge'),
                 audioRoutingNote: L('LUMENN_FRAME.Inspector.AudioRoutingNote'),
                 none: L('LUMENN_FRAME.Config.None'),
@@ -2710,16 +2724,19 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (ghost) ghost.setAttribute('d', this.#ghostPath());
     }
     #edgeLabelText(e) {
+        // Nome da rota primeiro: ao encurtar, some o resumo técnico, não o nome.
+        const name = typeof e.label === 'string' ? e.label.trim() : '';
         const t = e.transition;
-        if (!t) return null;
+        if (!t) return name || null;
         const L = (k) => game.i18n.localize(k);
         const type = t.scene?.type ?? 'cut';
         // Catálogo completo (Foundry + Lumenn + cinema): nunca mostra o id cru ("film:video").
         const sceneName = this.#transitionCatalog().get(type) ?? type;
-        return formatEdgeLabel(t, {
+        const summary = formatEdgeLabel(t, {
             L,
             sceneName,
         });
+        return [name, summary].filter(Boolean).join(' · ') || null;
     }
     #startConnect(e, port) {
         if (!this.#editable() || this.#tool === 'hand') return;
@@ -3970,7 +3987,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             commit: () => this.#commitActive(graph, id),
         });
     }
-    /**     * Salto direto: qualquer nó para qualquer nó, sem aresta e sem nó intermediário.     * A trilha é montada de uma vez pela cadeia de `hive-ref`; a transição é única.     * Não cria link, não mexe em portas e não usa aresta como pré-requisito.     */
+    /**     * Salto direto: qualquer nó para qualquer nó, sem aresta e sem nó intermediário.     * A trilha é montada de uma vez pela cadeia de `hive-ref`; a transição é única.     * Não usa aresta como pré-requisito; depois do salto Ao Vivo, `#autoLink` grava a ligação que faltava.     */
     async #jumpTo(graphId, nodeId = null, { enter = false } = {}) {
         if (!LumennCompat.isGM()) return;
         if (this.#transitioning)
@@ -4033,6 +4050,20 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                   )
                 : this.#jumpTransition(current, plan);
         const scope = ['audio', 'scene', 'both'].includes(cfg.scope) ? cfg.scope : 'both';
+        const origin = { graphId: current?.id ?? null, nodeId: current?.activeNodeId ?? null };
+        // Condição da rota é lembrete do mestre: aparece só para o GM, não bloqueia o salto.
+        const routeEdge = LumennCompat.isGM() ? this.#routeEdge(current, plan) : null;
+        if (routeEdge?.condition)
+            ui.notifications.info(
+                game.i18n.format('LUMENN_FRAME.Info.RouteCondition', {
+                    route: routeEdge.label || this.#nodeLabel(landing),
+                    condition: routeEdge.condition,
+                })
+            );
+        if (landing.type === 'scene' && !landing.data?.sceneId)
+            ui.notifications.warn(
+                game.i18n.format('LUMENN_FRAME.Warn.NoSceneHere', { room: this.#nodeLabel(landing) })
+            );
         await this.#playTransition({
             scene: landing.data?.sceneId ? game.scenes.get(landing.data.sceneId) : null,
             scope,
@@ -4056,12 +4087,115 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             commit: async () => {
                 await this.#applyTrail(trail, plan.graphId, plan.nodeId);
                 if (target) await this.#commitActive(target, plan.nodeId);
+                await this.#autoLink(origin, { graphId: plan.graphId, nodeId: plan.nodeId });
             },
         });
     }
+    /**
+     * Depois de um salto sem ligação: grava a ligação FLOW no grafo comum mais baixo.
+     * Ela vira o lugar de configurar a transição desta rota. Idempotente.
+     */
+    async #autoLink(from, to) {
+        if (!LumennCompat.isGM()) return;
+        const plan = planAutoLink(LumennGraphStore.getAll(), from, to);
+        if (plan.status === 'create-portal') return this.#autoPortal(plan);
+        if (plan.status !== 'create') return;
+        let portId = plan.entry?.portId ?? null;
+        if (plan.entry && !portId) {
+            const hive = LumennGraphStore.getGraph(plan.entry.hiveId);
+            const room = hive?.nodes?.find((n) => n.id === plan.entry.nodeId);
+            portId = `port_${foundry.utils.randomID(16)}`;
+            await LumennGraphStore.updateHive(plan.entry.hiveId, {
+                ports: [
+                    ...(hive?.hive?.ports ?? []),
+                    { id: portId, name: this.#nodeLabel(room), direction: 'entry', nodeId: plan.entry.nodeId },
+                ],
+            });
+        }
+        const edge = await LumennGraphStore.addEdge(plan.graphId, {
+            id: `edge_${foundry.utils.randomID(16)}`,
+            type: 'flow',
+            from: plan.from,
+            to: plan.to,
+            ...(portId ? { portId } : {}),
+        });
+        if (!edge) return;
+        const graph = LumennGraphStore.getGraph(plan.graphId);
+        const label = (id) => this.#nodeLabel(graph?.nodes?.find((n) => n.id === id));
+        ui.notifications.info(
+            game.i18n.format('LUMENN_FRAME.Info.AutoLinked', {
+                graph: graph?.name ?? plan.graphId,
+                from: label(plan.from),
+                to: label(plan.to),
+            })
+        );
+    }
+    /**
+     * Hives raiz sem parentesco: nasce (ou é reaproveitado) um nó `portal` na raiz de origem,
+     * apontando para a sala de destino, e a ligação vai da origem até ele. Nada muda de pai.
+     */
+    async #autoPortal(plan) {
+        let portalId = plan.portalId;
+        if (!portalId) {
+            const root = LumennGraphStore.getGraph(plan.graphId);
+            const origin = root?.nodes?.find((n) => n.id === plan.from);
+            const target = LumennGraphStore.getGraph(plan.target.graphId);
+            const room = target?.nodes?.find((n) => n.id === plan.target.nodeId);
+            const created = await LumennGraphStore.addNode(plan.graphId, {
+                type: 'portal',
+                position: {
+                    x: (origin?.position?.x ?? 80) + 380,
+                    y: origin?.position?.y ?? 80,
+                },
+                data: {
+                    graphId: plan.target.graphId,
+                    nodeId: plan.target.nodeId,
+                    title: room ? this.#nodeLabel(room) : '',
+                },
+            });
+            portalId = created?.id ?? null;
+        }
+        if (!portalId) return;
+        const edge = await LumennGraphStore.addEdge(plan.graphId, {
+            id: `edge_${foundry.utils.randomID(16)}`,
+            type: 'flow',
+            from: plan.from,
+            to: portalId,
+        });
+        if (!edge) return;
+        const graph = LumennGraphStore.getGraph(plan.graphId);
+        const label = (id) => this.#nodeLabel(graph?.nodes?.find((n) => n.id === id));
+        ui.notifications.info(
+            game.i18n.format('LUMENN_FRAME.Info.AutoPortal', {
+                graph: graph?.name ?? plan.graphId,
+                from: label(plan.from),
+                to: label(portalId),
+            })
+        );
+    }
+    /** Ponta de chegada legível: num `hive-ref` com porta, diz em qual sala a rota entra. */
+    #landingLabel(node, portId) {
+        const name = this.#nodeLabel(node);
+        if (node?.type !== 'hive-ref' || !portId) return name;
+        const hive = LumennGraphStore.getGraph(node.data?.graphId);
+        const port = (hive?.hive?.ports ?? []).find((p) => p.id === portId);
+        const room = hive?.nodes?.find((n) => n.id === port?.nodeId);
+        return room ? `${name} · ${this.#nodeLabel(room)}` : name;
+    }
+    /** Ligação entre a sala atual e o destino; pode morar num grafo acima (hive-ref). */
+    #routeEdge(graph, plan) {
+        const route = planAutoLink(
+            LumennGraphStore.getAll(),
+            { graphId: graph?.id ?? null, nodeId: graph?.activeNodeId ?? null },
+            { graphId: plan.graphId, nodeId: plan.nodeId }
+        );
+        return route.status === 'exists'
+            ? route.edge
+            : linkBetween(graph?.edges, graph?.activeNodeId, plan.nodeId);
+    }
     /** Transição do salto: a aresta configurada entre origem e destino, ou a padrão. */
     #jumpTransition(graph, plan) {
-        const edge = linkBetween(graph?.edges, graph?.activeNodeId, plan.nodeId);
+        const edge = this.#routeEdge(graph, plan);
         const defaults = LumennSettings.getTransitionDefaults();
         const base = {
             scope: 'both',
@@ -5329,6 +5463,14 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         }
         if (node.type === 'encounter')
             return node.data?.title || game.i18n.localize('LUMENN_FRAME.Encounter.Default');
+        if (node.type === 'portal') {
+            const target = LumennGraphStore.getGraph(node.data?.graphId);
+            const room = target?.nodes?.find((n) => n.id === node.data?.nodeId);
+            // Sem seta no rótulo: ele entra em frases "origem → destino" (aviso, aba Transição).
+            if (!target || !room) return game.i18n.localize('LUMENN_FRAME.Portal.Missing');
+            const name = room.type === 'portal' ? room.data?.title || '?' : this.#nodeLabel(room);
+            return `${target.name} · ${name}`;
+        }
         return node.data?.title || 'Note';
     }
     #buildInspector(graph) {
@@ -5500,7 +5642,9 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                     },
                     transitionScope,
                     fromLabel: from ? this.#nodeLabel(from) : edge.from,
-                    toLabel: to ? this.#nodeLabel(to) : edge.to,
+                    toLabel: to ? this.#landingLabel(to, edge.portId) : edge.to,
+                    routeLabel: edge.label ?? '',
+                    routeCondition: edge.condition ?? '',
                     reverse,
                     sceneTransitions: LumennCompat.getSceneTransitions(),
                     transitionGroups: this.#transitionOptions(

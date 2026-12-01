@@ -10,7 +10,7 @@ Tudo que você não preencher tem um padrão seguro. **Um erro em uma sala não 
 
 ## Passo a passo (5 minutos)
 
-1. No editor Lumenn Frame (modo Edição, só o GM), clique em **Modelo de pacote**, no Inspector, logo abaixo de **Importar Hive…**. No app desktop, ele mostra onde o arquivo está; copie `templates/pack-template.json` do módulo. O modelo importa sem falhas em qualquer mundo; a música da Galeria vem comentada (`_music`) até você criar a playlist.
+1. No editor Lumenn Frame (modo Edição, só o GM), abra **Rascunhos** e role o painel da direita até o fim: a ordem é **Importar Hive…** → **Importar pacote…** → **Modelo de pacote**. Clique em **Modelo de pacote** (no navegador o download não mostra notificação; confira a pasta de downloads). No app desktop, ele mostra onde o arquivo está; copie `templates/pack-template.json` do módulo. O modelo importa sem falhas em qualquer mundo; a música da Galeria vem comentada (`_music`) até você criar a playlist.
 2. Troque o `name` do pacote.
 3. Edite as Hives e as salas (`rooms`). Cada sala precisa de `id`, `name` e uma imagem.
 4. Ligue as salas em `links` usando os `id`s que você escolheu.
@@ -56,16 +56,17 @@ Tudo que você não preencher tem um padrão seguro. **Um erro em uma sala não 
 
 ```json
 "links": [
-  { "id": "l1", "from": "praca", "to": "hall" },
+  { "id": "l1", "label": "Escada do Hall", "from": "praca", "to": "hall", "condition": "só com a chave do portão" },
   { "id": "l2", "from": "hall", "to": "h-vale", "oneWay": true, "transition": { "type": "fade", "duration": 1.5 } }
 ]
 ```
 
 - `from` e `to` aceitam id de **sala** ou de **Hive**.
+- `label` é o **nome da rota**: aparece no fio do grafo, na dica ao passar o mouse e no Inspector. Sem `label`, a rota leva o `id` da ligação. O nome chega ao cliente do jogador: sem spoiler.
 - `oneWay: true` é só um aviso: no Lumenn Frame a ligação é de ida e volta. A condução de mão única fica por sua conta, na mesa.
 - `duration` é em **segundos**. Transição desconhecida usa a padrão (aviso).
 - Duas travessias entre o mesmo par (ou da mesma origem para salas da mesma mini Hive): só a **primeira** vira ligação (aviso `W_LINK_MERGED`). A condição da segunda **não se perde**: ela vai para a Nota GM, marcada como fundida. Se a segunda é uma rota de mão única, deixe `condition` dizendo como o GM conduz.
-- `condition` é a condição de uso **pelo GM**. O FLOW não é regra de movimento, desbloqueio de porta nem teste de habilidade: o GM confere a ficção e então opera a troca.
+- `condition` é a condição de uso **pelo GM**. Ela fica gravada na aresta, aparece no Inspector só para o GM e, quando o GM salta por essa rota, surge um aviso "Rota <nome>: <condição>" só na tela dele. O FLOW não é regra de movimento, desbloqueio de porta nem teste de habilidade: o GM confere a ficção e então opera a troca.
 - `transition.reason` registra por que cortar assim (vai para a Nota GM).
 
 ## Imagens
@@ -142,8 +143,20 @@ Se você já tem o plano de montagem no formato do bloco de ativação, cada ele
 3. **`visitable` é `false` por padrão.** Visitável serve a pedidos de visita aprovados pelo GM e não é controle de acesso.
 4. **Não vire cada retrato ou fala em sala.** Retrato é `portraits`. Não duplique sala só para simular um ângulo: se o mesmo fundo e a narração resolvem, é uma sala só. Para vários beats na mesma Scene, use `sceneName` com o mesmo nome.
 5. **`fallback` em toda sala que importa.** Se a mídia falhar, a narração de reserva mantém o jogo andando.
-6. **Imagem pendente não impede o jogo.** Dá para importar com a arte faltando e vincular depois. Mas, segundo a leitura do código, uma sala pendente pode bloquear a **entrada** na mini Hive dela até você vincular a Scene. Confirme no Foundry antes de uma sessão.
+6. **Imagem pendente não impede o jogo.** Dá para importar com a arte faltando e vincular depois. Testado no Foundry 14: entrar numa sala sem imagem **não bloqueia**; o grafo avança para a sala, mas a Scene continua a anterior, sem aviso. Vincule a Scene antes da sessão.
 7. **O desvio dos jogadores é jogo válido.** O `condition` e o `oneWay` descrevem como o GM conduz; nada obriga o grupo a seguir o caminho.
+
+## Depois de importar: viajar, auto-conexão e o bloco Rota
+
+Testado no Foundry 14 (mundo de teste, GM):
+
+1. **Viajar sem ligação funciona.** No modo Ao Vivo, abra **Destinos** e clique **Entrar** em qualquer sala, de qualquer Hive. A Scene troca mesmo sem fio entre as duas.
+2. **A ligação nasce sozinha.** Se as duas pontas não tinham fio, o módulo cria a aresta no menor grafo que contém as duas (a Hive pai comum) e avisa: "Ligação criada em <Hive>: A ↔ B. Abra <Hive> e clique nela para dar nome, condição e transição."
+3. **Sem duplicata.** A volta (B → A) reaproveita a mesma aresta, porque o FLOW vale nos dois sentidos.
+4. **Bloco Rota no Inspector.** Clique no fio: aparecem **De ↔ Para** (com "Hive · Sala" quando a ponta é uma mini Hive), a frase "Esta ligação vale nos dois sentidos", e os campos **Nome da rota** e **Condição (só o GM vê)**. Em Edição são campos; Ao Vivo aparecem só para leitura.
+5. **Transição da rota.** Nos dois sentidos, o salto usa a transição gravada na aresta. Sem aresta, usa a padrão do mundo.
+
+Limites vistos no teste: não nasce ligação entre duas Hives raiz sem parentesco; destino em neto (2 níveis abaixo) não ganha porta de entrada; `oneWay` não é aplicado (a volta fica com o GM); no canvas o nome da rota pode encolher com "…" ou não aparecer (visto: "Retorno", fio A03→A04); pelo código, ele só é desenhado com zoom ≥ 45% e rótulos de transição ligados, e some quando falta espaço livre entre os cards. O Inspector mostra o nome inteiro.
 
 ## Lendo o relatório
 

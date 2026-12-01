@@ -147,8 +147,11 @@ export function resolveAddress(index, addressOrId) {
 }
 /** Lista para o HUD. O grafo atual sai da lista; os nós dele ficam (locais internos). */
 export function listDestinations(index, { excludeGraphId = null } = {}) {
+    // Portal é atalho para uma sala que já está na lista: não aparece duas vezes.
     return (index ?? []).filter(
-        (entry) => !(excludeGraphId && entry?.graphId === excludeGraphId && entry?.nodeId === null)
+        (entry) =>
+            entry?.kind !== 'portal' &&
+            !(excludeGraphId && entry?.graphId === excludeGraphId && entry?.nodeId === null)
     );
 }
 /** Âncora da campanha: mora na raiz, mesmo quando o grafo atual é uma Hive. */
@@ -221,6 +224,21 @@ export function planJump(graphs, graphId, nodeId = null) {
             graphId,
             nodeId,
         };
+    // Portal (ligação entre Hives raiz sem parentesco): o salto cai na sala que ele aponta.
+    // Portal apontando para portal não é seguido, para não girar.
+    if (node.type === 'portal') {
+        const goal = node.data ?? {};
+        const ahead = list
+            .find((candidate) => candidate?.id === goal.graphId)
+            ?.nodes?.find((candidate) => candidate?.id === goal.nodeId);
+        if (!ahead || ahead.type === 'portal')
+            return {
+                status: 'not-found',
+                graphId: goal.graphId ?? graphId,
+                nodeId: goal.nodeId ?? nodeId,
+            };
+        return { ...planJump(list, goal.graphId, goal.nodeId), portalId: node.id };
+    }
     if (node.type !== 'hive-ref')
         return {
             status: 'found',

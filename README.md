@@ -10,6 +10,22 @@
 
 **Português** · [English](#english)
 
+> [!NOTE]
+> **Novo na 0.3.0:** salte para qualquer sala no Ao Vivo e a ligação nasce
+> sozinha, até entre Hives sem parentesco (por um **nó portal**). Veja
+> [Ligação automática e portais](#ligação-automática-e-portais).
+
+<details>
+<summary><strong>Índice</strong> (clique para abrir)</summary>
+
+- [Como funciona em 30 segundos](#como-funciona-em-30-segundos)
+- [Instalação](#instalação)
+- [Seu primeiro storyboard](#seu-primeiro-storyboard-5-minutos)
+- [Hives: lugares dentro de lugares](#hives-lugares-dentro-de-lugares)
+- [Modo Ao Vivo](#modo-ao-vivo)
+
+</details>
+
 ---
 
 ## O que é
@@ -227,6 +243,50 @@ um distrito com salas.
 *Dentro de uma Hive, o Inspector mostra a **Capa da Hive**, as **portas** (com a
 sala de cada uma) e as transições de entrada e saída.*
 
+### Ligação automática e portais
+
+No Ao Vivo, você pode saltar para **qualquer sala**, mesmo sem ligação desenhada.
+O módulo troca a cena e desenha a ligação para você.
+
+```mermaid
+flowchart TD
+    J([Você salta de A para B]) --> L{Já existe ligação?}
+    L -- sim --> R[Usa a ligação e a transição dela]
+    L -- não --> P{As Hives têm um pai em comum?}
+    P -- sim --> E[Cria a aresta no pai comum<br/>aviso: Ligação criada em ...]
+    P -- não --> T[Cria um nó portal na raiz de origem<br/>aviso: Portal criado em ...]
+    E --> V[Na volta, reaproveita: sem duplicata]
+    T --> V
+```
+
+- **Pai em comum:** a aresta nasce no grafo mais baixo que contém as duas salas.
+  A volta pelo mesmo par usa a mesma aresta, sem duplicata e sem aviso.
+- **Sem parentesco:** duas Hives raiz que não se conhecem ganham um **nó portal**
+  (ciano) na Hive de onde você saiu, apontando para a sala de destino. Ninguém
+  troca de pai.
+- **Clique no portal** no Ao Vivo e a mesa vai para a sala que ele aponta. O
+  portal não aparece em **Destinos**, porque a sala já está lá.
+- **Nome da rota e condição:** clique numa ligação e preencha **Nome da rota** e
+  **Condição (só o GM vê)**. No salto, a condição aparece só para você, como
+  lembrete; ela não bloqueia nada.
+
+> [!TIP]
+> A transição de uma ligação criada sozinha é a padrão do mundo. Clique nela
+> para trocar.
+
+<details>
+<summary><strong>Exemplo passo a passo:</strong> duas Hives sem parentesco</summary>
+
+1. **Escola** e **Gate B** são Hives raiz; nenhuma está dentro da outra.
+2. Você está em **A06** (dentro de Escola) e salta pelo **Destinos** para
+   **Sala ok** (dentro de Gate B).
+3. A cena troca. Em Escola nasce o portal **Gate B Hive · Sala ok**, ligado a A06.
+4. Depois, saltando de **R9** para Sala ok, o mesmo portal é reaproveitado: só
+   nasce a ligação R9 → portal.
+5. Voltar de Sala ok para Escola não cria nada novo.
+
+</details>
+
 ### Importar pacote
 
 Um **pacote** (`lumenn-frame-pack` v1) é um arquivo JSON que monta uma Hive
@@ -370,6 +430,11 @@ Detalhes e como reportar uma vulnerabilidade: [SECURITY.md](SECURITY.md).
 
 ## Estado do projeto
 
+A **0.3.0** foi testada no Foundry 14.367 só com o mestre: ligação automática no
+pai comum, nó portal entre Hives sem parentesco (criação, volta sem duplicata,
+reaproveitamento e clique no portal) e nome/condição da rota. Não testados nesta
+versão: cliente do jogador e editar a transição de uma ligação de portal.
+
 A **0.1.5** foi testada em runtime no Foundry 14.367, com mestre e jogador
 conectados (navegação, transições, stinger no cliente do jogador, áudio herdado
 pela Hive, pré-carregamento, seleção múltipla, Notas, visita real, exportação e
@@ -433,6 +498,22 @@ Open Font License (arquivo `OFL.txt` em cada pasta).
 <a id="english"></a>
 
 # Lumenn Frame (English)
+
+> [!NOTE]
+> **New in 0.3.0:** jump to any room in Live mode and the link is created for
+> you, even between unrelated Hives (through a **portal node**). See
+> [Automatic links and portals](#automatic-links-and-portals).
+
+<details>
+<summary><strong>Contents</strong> (click to open)</summary>
+
+- [How it works in 30 seconds](#how-it-works-in-30-seconds)
+- [Installation](#installation)
+- [Your first storyboard](#your-first-storyboard-5-minutes)
+- [Hives: places inside places](#hives-places-inside-places)
+- [Live mode](#live-mode)
+
+</details>
 
 ## What it is
 
@@ -649,6 +730,52 @@ Hive** button.*
 *Inside a Hive, the Inspector shows the **Hive cover**, the **ports** (with each
 one's room) and the entry and exit transitions.*
 
+### Automatic links and portals
+
+In Live mode you can jump to **any room**, even with no link drawn. The module
+switches the scene and draws the link for you.
+
+```mermaid
+flowchart TD
+    J([You jump from A to B]) --> L{Is there a link already?}
+    L -- yes --> R[Uses the link and its transition]
+    L -- no --> P{Do the Hives share a parent?}
+    P -- yes --> E[Creates the edge in the shared parent<br/>notice: Link created in ...]
+    P -- no --> T[Creates a portal node in the source root<br/>notice: Portal created in ...]
+    E --> V[The way back reuses it: no duplicate]
+    T --> V
+```
+
+- **Shared parent:** the edge is created in the lowest graph that holds both
+  rooms. Going back through the same pair uses the same edge, with no duplicate
+  and no notice.
+- **Unrelated:** two root Hives that don't know each other get a **portal node**
+  (cyan) in the Hive you left, pointing at the target room. No Hive changes
+  parent.
+- **Click the portal** in Live mode and the table goes to the room it points
+  at. The portal is not listed in **Destinations**, because the room already is.
+- **Route name and condition:** click a link and fill in **Route name** and
+  **Condition (GM only)**. On a jump, the condition shows up only for you, as a
+  reminder; it doesn't block anything.
+
+> [!TIP]
+> A link created on its own uses the world's default transition. Click it to
+> change that.
+
+<details>
+<summary><strong>Step-by-step example:</strong> two unrelated Hives</summary>
+
+1. **Escola** and **Gate B** are root Hives; neither is inside the other.
+2. You are in **A06** (inside Escola) and jump through **Destinations** to
+   **Sala ok** (inside Gate B).
+3. The scene switches. A portal **Gate B Hive · Sala ok** appears in Escola,
+   linked to A06.
+4. Later, jumping from **R9** to Sala ok reuses the same portal: only the link
+   R9 → portal is created.
+5. Going back from Sala ok to Escola creates nothing new.
+
+</details>
+
 ### Import a pack
 
 A **pack** (`lumenn-frame-pack` v1) is a JSON file that builds a whole Hive at
@@ -793,6 +920,12 @@ reaches every player's browser.
 Details and how to report a vulnerability: [SECURITY.md](SECURITY.md).
 
 ## Project status
+
+**0.3.0** was tested on Foundry 14.367 with the GM only: automatic links in the
+shared parent, portal nodes between unrelated Hives (creation, no duplicate on
+the way back, reuse and clicking the portal) and route name/condition. Not tested
+in this version: the player's client and editing the transition of a portal
+link.
 
 **0.1.5** was tested at runtime on Foundry 14.367 with a GM and a player
 connected (navigation, transitions, stinger on the player's client, Hive-inherited

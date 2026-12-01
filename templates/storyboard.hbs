@@ -212,6 +212,10 @@
             <div class="lf-node-tag"><span class="lf-audio-role-badge">{{this.encTypeLabel}}</span></div>
             <div class="lf-node-wave"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
             {{/if}}
+            {{#if (lumenn-eq this.type 'portal')}}
+            <div class="lf-node-title"><i class="fa-solid fa-door-open"></i> {{this.portalLabel}}</div>
+            <div class="lf-node-tag"><span class="lf-hive-badge">{{../label.portalBadge}}</span></div>
+            {{/if}}
           </div>
           {{#if (lumenn-eq this.type 'hive-ref')}}
           {{#if this.portHub}}
@@ -246,6 +250,10 @@
             {{#if (lumenn-eq this.type 'audio')}}
             <span class="lf-port lf-port-in lf-port-audio" data-port="audio-in" data-node="{{this.id}}" title="AUDIO IN"></span>
             <span class="lf-port lf-port-out lf-port-audio" data-port="audio-out" data-node="{{this.id}}" title="AUDIO OUT"></span>
+            {{/if}}
+            {{#if (lumenn-eq this.type 'portal')}}
+            <span class="lf-port lf-port-in lf-port-flow-in" data-port="flow-in" data-node="{{this.id}}" title="FLOW IN"></span>
+            <span class="lf-port lf-port-out lf-port-flow-out" data-port="flow-out" data-node="{{this.id}}" title="FLOW OUT"></span>
             {{/if}}
           </div>
         </div>
@@ -507,7 +515,19 @@
         {{#if inspector.liveAudioEditing}}<p class="lf-insp-p lf-live-edit-note"><i class="fa-solid fa-wave-square"></i> {{label.liveAudioEditing}}</p>{{/if}}
         {{#if (lumenn-eq inspector.edgeType 'flow')}}
         <h3 class="lf-insp-title">{{label.flowEdge}} <span class="lf-insp-native">{{#if inspector.hasNativeTransitions}}{{label.v14Native}}{{else}}{{label.fallbackMode}}{{/if}}</span></h3>
-        <p class="lf-insp-p">{{label.from}}: {{inspector.fromLabel}} &rarr; {{label.to}}: {{inspector.toLabel}}</p>
+        <p class="lf-insp-p">{{label.from}}: {{inspector.fromLabel}} &harr; {{label.to}}: {{inspector.toLabel}}</p>
+        <p class="lf-insp-p">{{label.routeBothWays}}</p>
+        {{#if editable}}
+        <label class="lf-insp-label">{{label.routeName}}</label>
+        <input type="text" data-insp="label" value="{{inspector.routeLabel}}" placeholder="{{label.routeNameHint}}">
+        {{#if isGM}}
+        <label class="lf-insp-label">{{label.routeCondition}}</label>
+        <input type="text" data-insp="condition" value="{{inspector.routeCondition}}" placeholder="{{label.routeConditionHint}}">
+        {{/if}}
+        {{else}}
+        {{#if inspector.routeLabel}}<p class="lf-insp-p"><strong>{{label.routeName}}:</strong> {{inspector.routeLabel}}</p>{{/if}}
+        {{#if isGM}}{{#if inspector.routeCondition}}<p class="lf-insp-p"><strong>{{label.routeCondition}}:</strong> {{inspector.routeCondition}}</p>{{/if}}{{/if}}
+        {{/if}}
         {{#if isGM}}<button type="button" class="lf-open-studio" data-insp-action="open-studio"><i class="fa-solid fa-clapperboard" aria-hidden="true"></i> {{label.openStudio}}<em>{{label.openStudioHint}}</em></button>{{/if}}
         {{#if editable}}
         {{#if inspector.hasExitPorts}}

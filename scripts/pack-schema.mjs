@@ -368,7 +368,9 @@ function normalizeLink(src, path, ctx) {
         return null;
     }
     const transition = read.optObject(src, 'transition', path) ?? {};
+    const label = read.optText(src, 'label', path);
     return {
+        ...(label ? { label } : {}),
         id,
         from,
         to,

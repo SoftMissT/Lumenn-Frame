@@ -150,7 +150,8 @@ Como escrever:
 | `transition.type` | não | tipo de transição; padrão em `defaults` |
 | `transition.duration` | não | segundos ≥ 0 |
 | `transition.reason` | não | por que cortar assim (entra na Nota GM da sala de origem) |
-| `condition` | não | quando o GM libera a travessia (entra na Nota GM da sala de origem) |
+| `label` | não | nome da rota, mostrado no fio, na dica e no Inspector (sem `label`, vale o `id`); chega ao jogador |
+| `condition` | não | quando o GM libera a travessia: fica na aresta (Inspector e aviso do salto, só GM) e na Nota GM da sala de origem |
 
 Regras:
 

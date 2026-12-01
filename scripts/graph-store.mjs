@@ -28,6 +28,10 @@ const HIVE_NODE_DEFAULTS = {
         color: '#f43f5e',
         size: 'normal',
     },
+    portal: {
+        color: '#22d3ee',
+        size: 'compact',
+    },
 };
 /**
  * LumennGraphStore CRUD de Graphs (Schema v2: nodes[] + edges[]) sobre

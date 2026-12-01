@@ -2,6 +2,22 @@
 
 As versões 0.0.x permanecem pré-validação de runtime em Foundry real. Semver: 0.0.x até a primeira validação; então 0.1.0.
 
+## [0.3.0] - 2026-12-01
+
+> Ligação automática e nó portal: saltar para uma sala sem ligação cria a ligação sozinho, inclusive entre Hives raiz sem parentesco. **338 testes Node verdes.** Verificado no Foundry 14.367 isolado (:30001) só com o mestre: aresta no pai comum, portal criado na raiz de origem, volta sem duplicata, portal reaproveitado, clique no portal em Ao Vivo troca a cena, aviso de condição da rota. Cliente do jogador, editar a transição de uma ligação de portal e Foundry 13.350 não testados.
+
+### Added
+
+- **Ligação automática**: saltar (Destinos → Entrar) entre duas salas sem ligação cria a aresta no menor grafo que contém as duas (pai comum), com aviso "Ligação criada em <Hive>…". A volta reaproveita a mesma aresta. Transição: padrão do mundo.
+- **Nó portal**: entre Hives raiz sem parentesco nasce um nó `portal` na raiz de origem apontando para a sala de destino, com aviso "Portal criado em <Hive>…". Saltos seguintes reaproveitam o portal; clicar nele em Ao Vivo troca a cena. O portal não aparece em Destinos.
+- **Nome da rota e condição**: campo `label` do pacote (padrão = `id`) e campos "Nome da rota" e "Condição (só o GM vê)" no Inspector. Ao saltar por uma rota com condição, o GM recebe o aviso "Rota <nome>: <condição>".
+- Aviso quando um nó de cena não tem Scene vinculada (`Warn.NoSceneHere`); não verificado em runtime.
+- Módulo puro `scripts/auto-link.mjs` com testes em `tests/auto-link.test.mjs`.
+
+### Fixed
+
+- Rótulo do portal mostrava seta dupla ("→ →").
+
 ## [0.2.1] - 2026-11-30
 
 > Correção de navegação: "Entrar" volta a levar à cena. **319 testes Node verdes.** Verificado no Foundry 14.367 isolado (:30001) com o mestre: Edição → "Entrar agora" no Mercado trocou a cena e passou para Ao Vivo; cliques Ao Vivo em Torre do Relógio e Praça Central trocaram a cena; três saltos seguidos sem trava. Cliente do jogador e Foundry 13.350 não testados.

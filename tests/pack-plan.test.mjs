@@ -495,6 +495,21 @@ test('padrão do pacote desconhecido usa o do mundo; sem duração usa a do mund
     assert.deepEqual(issues.map((i) => [i.code, i.path]), [['W_TRANSITION_UNKNOWN', 'defaults.transition.type']]);
 });
 
+test('aresta leva o nome da rota (label ou id) e a condição', () => {
+    const raw = rawPack(
+        [{ id: 'H', name: 'H', parent: null, rooms: [room('a'), room('b'), room('c')] }],
+        [
+            { id: 'esp-13', from: 'a', to: 'b', label: 'Circulação autorizada', condition: 'só com o selo' },
+            { id: 'nav-14', from: 'b', to: 'c' },
+        ]
+    );
+    const [e1, e2] = plan(raw).graphs[0].edges;
+    assert.equal(e1.label, 'Circulação autorizada');
+    assert.equal(e1.condition, 'só com o selo');
+    assert.equal(e2.label, 'nav-14');
+    assert.equal('condition' in e2, false);
+});
+
 test('A→B e B→A viram uma aresta FLOW só (ida e volta), com W_LINK_MERGED', () => {
     const raw = rawPack(
         [{ id: 'H', name: 'H', parent: null, rooms: [room('a'), room('b')] }],

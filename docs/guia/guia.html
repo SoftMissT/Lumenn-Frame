@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Guia Hives Lumenn</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#07080f;--bg2:#0d1020;--card:#11142a;--ink:#e6f1ff;--mute:#9aa7c6;--line:#262b4d;
+  --cyan:#00f0ff;--pink:#ff2a6d;--yellow:#f5e663;--violet:#b967ff;--code:#0a0c1a;
+  --ok:var(--cyan);--warn:var(--yellow);--bad:var(--pink);
+  --display:"Orbitron","Segoe UI",system-ui,sans-serif;
+  --body:"Rajdhani","Segoe UI",system-ui,sans-serif;
+  --mono:"Share Tech Mono",ui-monospace,Consolas,monospace;
+  --cut:14px;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px}
+body{
+  margin:0;color:var(--ink);font:500 17px/1.6 var(--body);
+  background:
+    radial-gradient(1200px 500px at 85% -10%,rgba(255,42,109,.16),transparent 60%),
+    radial-gradient(900px 500px at -10% 20%,rgba(0,240,255,.12),transparent 60%),
+    linear-gradient(rgba(0,240,255,.05) 1px,transparent 1px) 0 0/100% 32px,
+    linear-gradient(90deg,rgba(0,240,255,.05) 1px,transparent 1px) 0 0/32px 100%,
+    var(--bg);
+  background-attachment:fixed;
+}
+body::after{ /* scanlines */
+  content:"";position:fixed;inset:0;pointer-events:none;z-index:10;
+  background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0 1px,transparent 1px 3px);
+  mix-blend-mode:multiply;
+}
+main{max-width:880px;margin:0 auto;padding:28px 16px 72px;position:relative;z-index:1}
+a{color:var(--cyan)}
+:focus-visible{outline:2px solid var(--yellow);outline-offset:3px}
+
+/* ---------- cabeçalho ---------- */
+.hud{display:flex;flex-wrap:wrap;gap:6px 14px;font:13px var(--mono);color:var(--mute);text-transform:uppercase;letter-spacing:.12em}
+.hud b{color:var(--cyan);font-weight:400}
+.hud .live::before{content:"";display:inline-block;width:8px;height:8px;margin-right:6px;background:var(--pink);box-shadow:0 0 8px var(--pink);vertical-align:1px}
+h1{
+  font:800 clamp(1.6rem,5vw,2.5rem)/1.15 var(--display);margin:.35em 0 .3em;letter-spacing:.02em;
+  text-transform:uppercase;color:#fff;
+  text-shadow:0 0 12px rgba(0,240,255,.55),2px 0 0 rgba(255,42,109,.75),-2px 0 0 rgba(0,240,255,.75);
+}
+h1 .sub{display:block;font-size:.5em;color:var(--yellow);text-shadow:0 0 10px rgba(245,230,99,.5);letter-spacing:.18em;margin-top:.35em}
+p.lead{color:var(--mute);margin:0 0 4px;max-width:62ch}
+
+/* ---------- navegação ---------- */
+nav{display:flex;flex-wrap:wrap;gap:8px;margin:20px 0 24px}
+nav a{
+  font:600 .82rem var(--display);letter-spacing:.06em;text-transform:uppercase;text-decoration:none;
+  color:var(--cyan);background:rgba(0,240,255,.06);border:1px solid rgba(0,240,255,.45);
+  padding:8px 14px;min-height:36px;display:inline-flex;align-items:center;
+  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));
+  transition:background .15s,color .15s,box-shadow .15s;
+}
+nav a:hover,nav a:focus-visible{background:var(--cyan);color:var(--bg);box-shadow:0 0 18px rgba(0,240,255,.6)}
+
+/* ---------- títulos de seção ---------- */
+h2{
+  font:800 1.15rem/1.3 var(--display);text-transform:uppercase;letter-spacing:.06em;
+  margin:2.6em 0 .8em;padding:.55em 0 .55em 14px;color:#fff;
+  border-left:4px solid var(--pink);
+  background:linear-gradient(90deg,rgba(255,42,109,.16),transparent 70%);
+}
+h2 .idx{font:400 .85rem var(--mono);color:var(--pink);margin-right:10px;letter-spacing:.1em}
+
+/* ---------- passos ---------- */
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:0}
+ol.steps>li{
+  counter-increment:s;position:relative;margin:10px 0;padding:14px 16px 14px 62px;
+  background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);
+  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,0 100%);
+}
+ol.steps>li::before{
+  content:counter(s,decimal-leading-zero);position:absolute;left:14px;top:13px;
+  font:800 .95rem var(--display);color:var(--bg);background:var(--cyan);
+  width:34px;height:28px;display:grid;place-items:center;box-shadow:0 0 12px rgba(0,240,255,.55);
+  clip-path:polygon(0 0,100% 0,100% 70%,80% 100%,0 100%);
+}
+ol.steps>li::after{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--cyan);opacity:.5}
+
+/* ---------- código ---------- */
+code,pre{font-family:var(--mono);font-size:.9rem}
+code{color:var(--yellow);background:rgba(245,230,99,.08);border:1px solid rgba(245,230,99,.22);padding:0 5px}
+pre{
+  color:var(--cyan);background:var(--code);border:1px solid var(--line);border-left:3px solid var(--cyan);
+  padding:14px 16px;overflow-x:auto;margin:14px 0;position:relative;
+}
+pre::before{content:"// pack.json";display:block;color:var(--mute);font-size:.78rem;margin-bottom:6px;letter-spacing:.1em}
+
+/* ---------- caixas ---------- */
+.box{
+  position:relative;margin:14px 0;padding:12px 16px 12px 18px;background:var(--card);
+  border:1px solid var(--line);border-left:3px solid var(--cyan);
+  box-shadow:inset 0 0 24px rgba(0,240,255,.05);
+}
+.box::before{
+  content:attr(data-label);display:block;font:400 .72rem var(--mono);letter-spacing:.18em;
+  text-transform:uppercase;color:var(--cyan);margin-bottom:4px;
+}
+.box.warn{border-left-color:var(--yellow)}.box.warn::before{color:var(--yellow)}
+.box.bad{border-left-color:var(--pink)}.box.bad::before{color:var(--pink)}
+.box strong{color:#fff}
+.note{color:var(--mute);font-size:.95rem}
+
+/* ---------- tabelas ---------- */
+.tbl{overflow-x:auto;border:1px solid var(--line);background:var(--bg2);margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:.98rem}
+th{
+  font:600 .74rem var(--display);text-transform:uppercase;letter-spacing:.1em;color:var(--pink);
+  background:rgba(255,42,109,.08);border-bottom:1px solid var(--pink);
+}
+th,td{text-align:left;padding:8px 12px;vertical-align:top}
+td{border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+tbody tr:hover td{background:rgba(0,240,255,.04)}
+.tag{
+  display:inline-block;font:400 .72rem var(--mono);text-transform:uppercase;letter-spacing:.08em;
+  padding:1px 7px;margin-right:6px;border:1px solid currentColor;white-space:nowrap;
+}
+.ok{color:var(--ok)}.no{color:var(--bad)}.nt{color:var(--warn)}
+.tag.ok::before{content:"✓ "}.tag.no::before{content:"✕ "}.tag.nt::before{content:"? "}
+
+/* ---------- diagrama ---------- */
+.graph{background:var(--code);border:1px solid var(--line);padding:10px;margin:16px 0}
+.graph svg{width:100%;height:auto;display:block}
+.graph text{fill:var(--ink);font:13px var(--mono)}
+.graph .n{fill:var(--card);stroke:var(--cyan);stroke-width:1.5;filter:drop-shadow(0 0 4px rgba(0,240,255,.6))}
+.graph .h{fill:none;stroke:var(--violet);stroke-dasharray:4 4;opacity:.7}
+.graph .ht{fill:var(--violet)}
+.graph .e{stroke:var(--cyan);stroke-width:2}
+.graph .a{stroke:var(--pink);stroke-width:2.5;stroke-dasharray:7 5;filter:drop-shadow(0 0 4px rgba(255,42,109,.8));animation:flow 1.2s linear infinite}
+.graph .l{fill:var(--mute);font-size:11px}
+.graph .la{fill:var(--pink);font-size:11px}
+@keyframes flow{to{stroke-dashoffset:-24}}
+
+footer{margin-top:3em;padding-top:1em;border-top:1px dashed var(--line);font:.9rem var(--mono);color:var(--mute)}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  .graph .a{animation:none}
+  nav a{transition:none}
+}
+@media (max-width:480px){
+  body{font-size:16px}
+  ol.steps>li{padding-left:56px}
+  th,td{padding:7px 9px}
+}
+</style>
+</head>
+<body>
+<main>
+<div class="hud"><span class="live">ok · verificado</span><span>foundry <b>14</b></span><span>papel <b>GM</b></span><span>data <b>2026-12-01</b></span></div>
+<h1>Hives e grafos de conexão<span class="sub">Lumenn Frame // guia de campo</span></h1>
+<p class="lead">Passo a passo testado no Foundry 14 (GM), 2026-12-01. Só está aqui o que foi visto funcionando. O que não foi testado está marcado.</p>
+<nav aria-label="Seções">
+<a href="#montar">1. Montar o pacote</a><a href="#importar">2. Importar</a><a href="#viajar">3. Viajar</a><a href="#rota">4. Editar a rota</a><a href="#exemplo">Exemplo HAN-ESC</a><a href="#limites">Limites</a><a href="#codigos">Códigos</a>
+</nav>
+
+<div class="box" data-label="ideia central"><strong>Ideia central:</strong> uma Hive é um <em>grafo de conexões</em>: várias salas ligadas por rotas com nome e condição. Uma ligação não é uma transição solta; é uma aresta do grafo, que vale nos dois sentidos e carrega a transição.</div>
+
+<h2 id="montar"><span class="idx">[01]</span>Montar o pacote (JSON)</h2>
+<ol class="steps">
+<li>Copie <code>modelo-pacote.json</code> (ou use <code>exemplo-han-esc-02-06.pack.json</code> como base). Não mude <code>format</code> nem <code>schemaVersion</code>.</li>
+<li>Em <code>hives</code>, crie uma Hive raiz (<code>"parent": null</code>) e as mini Hives filhas (<code>"parent": "id-da-raiz"</code>). Use no máximo 2 níveis.</li>
+<li>Em cada Hive, liste as salas em <code>rooms</code> com <code>id</code>, <code>name</code> e <code>image</code>. Marque uma <code>"intro": true</code> por Hive.</li>
+<li>Em <code>links</code>, ligue os <code>id</code>s. Dê um <code>label</code> (nome da rota) e, se houver, uma <code>condition</code> (só o GM vê).</li>
+</ol>
+<pre>{ "id": "a02-a03", "label": "Ingresso", "from": "a06-a02", "to": "a06-a03",
+  "condition": "Permissão de ingresso; uso íntimo exige consentimento.",
+  "transition": { "type": "fade", "duration": 1.2 } }</pre>
+<div class="box warn" data-label="atenção"><code>label</code> chega à tela do jogador: sem spoiler. <code>duration</code> é em <strong>segundos</strong>. <code>oneWay: true</code> só gera aviso; a rota continua de ida e volta.</div>
+
+<h2 id="importar"><span class="idx">[02]</span>Importar no Foundry</h2>
+<ol class="steps">
+<li>Abra o Lumenn Frame em modo <strong>Edição</strong> (GM).</li>
+<li>Clique em <strong>Rascunhos</strong> e role o painel da direita até o fim. A ordem é: Importar Hive… → <strong>Importar pacote…</strong> → Modelo de pacote.</li>
+<li>Clique em <strong>Importar pacote…</strong> e escolha o arquivo <code>.json</code>.</li>
+<li>Abra o Journal <strong>"Relatório · &lt;pacote&gt; · &lt;data&gt;"</strong>. Páginas: Resumo, Criados, Avisos, Falhas.</li>
+</ol>
+<div class="box" data-label="visto no teste">Visto no teste: o exemplo HAN-ESC importou com <strong>Criados 27 · Avisos 5 · Falhas 0</strong>. Os avisos eram esperados (3 × mão única, 1 ligação fundida, 1 sobre Notas GM).</div>
+
+<h2 id="viajar"><span class="idx">[03]</span>Viajar entre Hives, com ou sem ligação</h2>
+<ol class="steps">
+<li>Troque para o modo <strong>Ao Vivo</strong>.</li>
+<li>Abra <strong>Destinos</strong>, busque a sala e clique <strong>Entrar</strong>. Funciona para qualquer sala, de qualquer Hive do mesmo grupo.</li>
+<li>Se a rota tem condição, aparece só para você: <em>"Rota Ingresso: Permissão de ingresso…"</em>. Confira a ficção; a troca já usa a transição da rota.</li>
+<li>Se <strong>não havia ligação</strong>, o módulo cria a aresta sozinho no grafo pai comum e avisa: <em>"Ligação criada em &lt;Hive&gt;: A ↔ B. Abra &lt;Hive&gt; e clique nela…"</em>.</li>
+<li>A volta pelo mesmo par reaproveita a aresta: sem duplicata, sem novo aviso.</li>
+<li>Se as duas Hives <strong>não têm pai comum</strong>, nasce um nó <strong>portal</strong> (ciano) na Hive raiz de onde você saiu, ligado à sala de origem e apontando para a sala de destino. Aviso: <em>"Portal criado em &lt;Hive&gt;: …"</em>. Em Ao Vivo, clicar no portal troca para a sala de destino.</li>
+</ol>
+<div class="graph">
+<svg viewBox="0 0 620 200" role="img" aria-label="Exemplo de auto-conexão: salto de A03, dentro de A06, para R9 cria aresta entre o nó A06 e R9">
+<rect class="h" x="10" y="10" width="600" height="180"/><text class="ht" x="22" y="30">ESCOLA // RAIZ</text>
+<rect class="n" x="40" y="80" width="90" height="36"/><text x="72" y="103">N8</text>
+<rect class="n" x="200" y="45" width="90" height="36"/><text x="234" y="68">R6</text>
+<rect class="n" x="200" y="125" width="90" height="36"/><text x="234" y="148">R9</text>
+<rect class="n" x="420" y="45" width="160" height="36"/><text x="436" y="68">A06 · Residência</text>
+<line class="e" x1="130" y1="92" x2="200" y2="65"/><line class="e" x1="130" y1="105" x2="200" y2="140"/>
+<line class="e" x1="290" y1="63" x2="420" y2="63"/><text class="l" x="318" y="55">ESP-15</text>
+<line class="a" x1="290" y1="142" x2="440" y2="81"/><text class="la" x="350" y="140">criada no salto A03 → R9</text>
+</svg>
+</div>
+<p class="note">Linha tracejada rosa: aresta que nasceu sozinha quando o GM saltou de A03 (dentro de A06) para R9. Ela liga o nó da mini Hive A06 a R9.</p>
+
+<h2 id="rota"><span class="idx">[04]</span>Ver e editar a rota (bloco Rota)</h2>
+<ol class="steps">
+<li>Em modo <strong>Edição</strong>, abra a Hive onde a ligação está (para a criada sozinha: a Hive que o aviso nomeou).</li>
+<li>Clique no fio. O Inspector mostra <strong>De ↔ Para</strong> e "Esta ligação vale nos dois sentidos".</li>
+<li>Preencha <strong>Nome da rota</strong> e <strong>Condição (só o GM vê)</strong>, e ajuste a transição.</li>
+<li>Em <strong>Ao Vivo</strong>, o mesmo bloco mostra nome e condição só para leitura.</li>
+</ol>
+
+<h2 id="exemplo"><span class="idx">[05]</span>Exemplo: HAN-ESC-02-06 como grafo</h2>
+<p>O plano HAN-ESC-02-06 virou 3 Hives (Escola raiz, A09 Pavilhão, A06 Residência), 8 salas e 9 rotas nomeadas. Arquivo: <code>exemplo-han-esc-02-06.pack.json</code>.</p>
+<div class="tbl"><table>
+<thead><tr><th>Rota</th><th>De → Para</th><th>Condição</th></tr></thead>
+<tbody>
+<tr><td>ESP-13 Ramal reservado</td><td>N8 → R6</td><td>Ida com autorização privativa.</td></tr>
+<tr><td>ESP-15 Chegada à residência</td><td>R6 → A06::A01</td><td>Chegada autorizada até A01.</td></tr>
+<tr><td>Circulação autorizada</td><td>A01 → A02 (corte)</td><td>—</td></tr>
+<tr><td>Ingresso</td><td>A02 → A03</td><td>Permissão de ingresso; consentimento de Hae-won.</td></tr>
+<tr><td>Retorno</td><td>A03 → A04</td><td>—</td></tr>
+</tbody>
+</table></div>
+<p class="note">A rota "Mesmo limiar" (A04 → A02) foi fundida em "Visita encerrada no limiar" (mesmo par): aviso W_LINK_MERGED.</p>
+
+<h2 id="limites"><span class="idx">[06]</span>Limites e o que não foi testado</h2>
+<div class="tbl"><table>
+<thead><tr><th>Situação</th><th>Resultado</th></tr></thead>
+<tbody>
+<tr><td>Duas Hives raiz sem parentesco</td><td><span class="tag ok">liga sozinho</span> nasce um nó <strong>portal</strong> na raiz de origem, apontando para a sala; ninguém troca de pai. A volta e um segundo salto reaproveitam o mesmo portal. Editar a transição da aresta do portal: <em>não testado</em></td></tr>
+<tr><td>Destino neto (2 níveis abaixo)</td><td><span class="tag no">sem porta</span> a aresta nasce sem porta de entrada</td></tr>
+<tr><td><code>oneWay</code></td><td><span class="tag no">não imposto</span> a volta fica com o GM</td></tr>
+<tr><td>Sala sem imagem</td><td><span class="tag ok">não bloqueia</span> o grafo entra; a Scene fica a anterior, sem aviso</td></tr>
+<tr><td>Nome da rota no canvas</td><td><span class="tag nt">pode sumir</span> encolhe com "…" ou some sem espaço (visto em "Retorno"); o Inspector mostra inteiro</td></tr>
+<tr><td>Cliente de jogador conectado</td><td><span class="tag nt">não testado</span></td></tr>
+<tr><td>Imagem de compêndio e áudio por nome</td><td><span class="tag nt">não testado</span></td></tr>
+<tr><td>Pacotes grandes; Foundry 13</td><td><span class="tag nt">não testado</span></td></tr>
+</tbody>
+</table></div>
+
+<h2 id="codigos"><span class="idx">[07]</span>Códigos do relatório</h2>
+<div class="tbl"><table>
+<thead><tr><th>Código</th><th>O que fazer</th></tr></thead>
+<tbody>
+<tr><td><code>E_JSON_INVALID</code></td><td>Vírgula ou aspas fora do lugar (linha e coluna no motivo).</td></tr>
+<tr><td><code>E_FIELD_REQUIRED</code></td><td>Falta <code>id</code>, <code>name</code>, <code>from</code>, <code>to</code> ou <code>image</code>.</td></tr>
+<tr><td><code>E_ID_DUPLICATE</code></td><td>Dois itens com o mesmo <code>id</code>.</td></tr>
+<tr><td><code>E_LINK_TARGET_MISSING</code></td><td>A ligação aponta um <code>id</code> que não existe.</td></tr>
+<tr><td><code>E_LINK_CROSS_LEVEL</code></td><td>Ligação entre níveis distantes. Ligue pela mini Hive.</td></tr>
+<tr><td><code>E_IMAGE_NOT_FOUND</code></td><td>Caminho errado; a sala fica pendente.</td></tr>
+<tr><td><code>W_ONE_WAY</code> / <code>W_LINK_MERGED</code></td><td>Mão única é só aviso / segunda ligação do par foi fundida.</td></tr>
+<tr><td><code>W_GM_NOTE</code></td><td>A Nota GM fica no armazenamento do mundo: nada de segredo técnico.</td></tr>
+</tbody>
+</table></div>
+<footer>&gt; Para IAs: <code>guia-ia.json</code> (passos, regras, limites) e <code>estrutura-grafo.json</code> (formato do pacote e do grafo gravado).</footer>
+</main>
+</body>
+</html>

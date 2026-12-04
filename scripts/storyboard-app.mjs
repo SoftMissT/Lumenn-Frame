@@ -489,13 +489,14 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         return last.graphId === graphId ? last : null;
     }
     #overlay(graph) {
-        const level = graph ? this.#hiveLevel(graph.id) : null;
+        const hydrated = LumennGraphStore.hydratePrivateNotes(graph);
+        const level = hydrated ? this.#hiveLevel(hydrated.id) : null;
         return level
             ? {
-                  ...graph,
+                  ...hydrated,
                   activeNodeId: level.activeNodeId,
               }
-            : graph;
+            : hydrated;
     }
     #resetTrail() {
         this.#trail = [];
@@ -848,7 +849,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     async _prepareContext() {
         if (LumennCompat.isGM() && !LumennGraphStore.getAll().length) {
-            await LumennGraphStore.createGraph();
+            await LumennGraphStore.ensureInitialGraph();
         }
         const graphs = LumennGraphStore.getAll();
         let activeGraph = graphs.find((g) => g.id === this.#graphId) ?? graphs[0] ?? null;

@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="Ajuda do Lumenn Frame, editor de storyboard para Foundry VTT: a tela, as ligações, as Hives, o modo Ao Vivo e o pacote JSON.">
+<title>Ajuda Lumenn Frame</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800&family=Rajdhani:wght@500;600;700&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<style>
+/* Tokens herdados de guia/guia.html (mesma linguagem da interface do módulo). */
+:root{
+  --bg:#07080f;--bg2:#0d1020;--card:#11142a;--ink:#e6f1ff;--mute:#a3b0cf;--line:#262b4d;
+  --cyan:#00f0ff;--pink:#ff2a6d;--yellow:#f5e663;--violet:#b967ff;--amber:#ffb547;--code:#0a0c1a;
+  --display:"Orbitron","Segoe UI",system-ui,sans-serif;
+  --body:"Rajdhani","Segoe UI",system-ui,sans-serif;
+  --mono:"Share Tech Mono",ui-monospace,Consolas,monospace;
+  --cut:14px;
+  --prose:66ch;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:16px;-webkit-text-size-adjust:100%}
+body{
+  margin:0;color:var(--ink);font:500 18px/1.65 var(--body);
+  background:
+    radial-gradient(1200px 500px at 85% -10%,rgba(255,42,109,.14),transparent 60%),
+    radial-gradient(900px 500px at -10% 20%,rgba(0,240,255,.10),transparent 60%),
+    linear-gradient(rgba(0,240,255,.035) 1px,transparent 1px) 0 0/100% 32px,
+    linear-gradient(90deg,rgba(0,240,255,.035) 1px,transparent 1px) 0 0/32px 100%,
+    var(--bg);
+  background-attachment:fixed;
+}
+main{max-width:960px;margin:0 auto;padding:0 16px 72px}
+a{color:var(--cyan);text-underline-offset:3px}
+a:hover{color:#fff}
+:focus-visible{outline:3px solid var(--yellow);outline-offset:3px}
+img{max-width:100%;height:auto;display:block}
+strong{color:#fff;font-weight:700}
+p,ul,ol,dl{max-width:var(--prose)}
+p{margin:0 0 .9em}
+ul{padding-left:1.2em}
+li{margin:.3em 0}
+.skip{position:absolute;left:16px;top:-60px;background:var(--yellow);color:var(--bg);padding:8px 12px;font-weight:700;z-index:5}
+.skip:focus{top:12px}
+
+/* ---------- cabeçalho ---------- */
+.masthead{position:relative;isolation:isolate;padding:36px 0 8px}
+.masthead::after{ /* scanlines só no cabeçalho, atrás do texto */
+  content:"";position:absolute;inset:0 -16px;z-index:-1;pointer-events:none;
+  background:repeating-linear-gradient(0deg,rgba(0,240,255,.05) 0 1px,transparent 1px 4px);
+  -webkit-mask-image:linear-gradient(#000 40%,transparent);mask-image:linear-gradient(#000 40%,transparent);
+}
+.meta{font:14px var(--mono);color:var(--mute);margin:0}
+.meta b{color:var(--cyan);font-weight:400}
+h1{
+  font:800 clamp(2rem,7vw,3.4rem)/1.05 var(--display);margin:.25em 0 .2em;letter-spacing:.03em;
+  text-transform:uppercase;color:#fff;
+  text-shadow:0 0 14px rgba(0,240,255,.5),2px 0 0 rgba(255,42,109,.7),-2px 0 0 rgba(0,240,255,.7);
+}
+.tagline{font:600 1.05rem/1.4 var(--display);color:var(--yellow);margin:0 0 1em;letter-spacing:.04em}
+.lead{font-size:1.15rem;color:var(--ink)}
+
+/* ---------- instalar ---------- */
+.install{
+  margin:22px 0 8px;padding:18px 18px 14px;background:linear-gradient(180deg,var(--card),var(--bg2));
+  border:1px solid rgba(0,240,255,.4);border-left:4px solid var(--cyan);
+  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,0 100%);
+}
+.install h2{margin:0 0 .4em;padding:0;border:0;background:none;font-size:1.05rem}
+.install ol{margin:0;padding-left:1.3em}
+.manifest{
+  display:block;margin:.4em 0 .2em;padding:10px 12px;font:15px/1.45 var(--mono);color:var(--cyan);
+  background:var(--code);border:1px solid var(--line);overflow-wrap:anywhere;user-select:all;
+}
+.install .small{margin:.6em 0 0}
+
+/* ---------- navegação ---------- */
+nav{margin:22px 0 8px}
+nav ul{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0;margin:0;max-width:none}
+nav li{margin:0}
+nav a{
+  font:600 .8rem/1.2 var(--display);letter-spacing:.04em;text-decoration:none;
+  color:var(--cyan);background:rgba(0,240,255,.06);border:1px solid rgba(0,240,255,.45);
+  padding:9px 14px;min-height:40px;display:inline-flex;align-items:center;gap:8px;
+  clip-path:polygon(0 0,calc(100% - 8px) 0,100% 8px,100% 100%,8px 100%,0 calc(100% - 8px));
+  transition:background .15s,color .15s;
+}
+nav a span{color:var(--pink);font-family:var(--mono);font-weight:400}
+nav a:hover,nav a:focus-visible{background:var(--cyan);color:var(--bg)}
+nav a:hover span,nav a:focus-visible span{color:var(--bg)}
+nav a.adv{color:var(--mute);border-color:var(--line);background:transparent}
+
+/* ---------- seções ---------- */
+section{margin-top:3.2em}
+h2{
+  font:800 clamp(1.15rem,3.4vw,1.5rem)/1.25 var(--display);letter-spacing:.03em;
+  margin:0 0 .8em;padding:.5em 0 .5em 14px;color:#fff;
+  border-left:4px solid var(--pink);
+  background:linear-gradient(90deg,rgba(255,42,109,.16),transparent 70%);
+}
+h2 .idx{font:400 .8em var(--mono);color:var(--pink);margin-right:10px}
+h3{font:700 1.25rem/1.3 var(--body);color:var(--yellow);margin:1.8em 0 .4em;letter-spacing:.02em}
+.adv-flag{display:inline-block;font:400 .85rem var(--mono);color:var(--bg);background:var(--yellow);padding:1px 8px;margin-left:8px;vertical-align:middle}
+
+/* ---------- metrô ---------- */
+.metro-key{display:grid;gap:10px;margin:1em 0 1.4em;max-width:var(--prose);padding:0}
+.metro-key div{display:grid;grid-template-columns:64px 1fr;gap:14px;align-items:center;
+  padding:12px 14px;background:var(--card);border:1px solid var(--line)}
+.metro-key dt{margin:0}
+.metro-key dd{margin:0}
+.metro-key dd strong{display:block;font-size:1.1rem}
+.sym{width:64px;height:36px;display:block}
+
+.map{background:var(--code);border:1px solid var(--line);margin:1em 0 .4em;overflow-x:auto}
+.map svg{display:block;width:100%;min-width:640px;height:auto}
+.map text{font-family:var(--body);font-weight:600;fill:var(--ink)}
+.map .st{fill:var(--card);stroke:var(--amber);stroke-width:2}
+.map .st-lbl{font-size:16px}
+.map .mus{fill:var(--card);stroke:var(--violet);stroke-width:2}
+.map .hive{fill:rgba(255,42,109,.05);stroke:var(--pink);stroke-width:2;stroke-dasharray:8 5}
+.map .hive-t{fill:var(--pink);font:700 15px var(--display)}
+.map .mini{fill:var(--bg2);stroke:var(--amber);stroke-width:1.5}
+.map .mini-lbl{font-size:13px}
+.map .flow{stroke:var(--amber);stroke-width:3;fill:none}
+.map .aud{stroke:var(--violet);stroke-width:2;stroke-dasharray:5 5;fill:none}
+.map .tr{fill:var(--mute);font:13px var(--mono)}
+.map .tag-i{fill:var(--bg);font:700 11px var(--mono)}
+.scroll-hint{display:none;font:13px var(--mono);color:var(--mute);margin:.2em 0 0}
+
+/* ---------- figuras ---------- */
+figure{margin:1.4em 0}
+figure>a,.shot>a{display:block;border:1px solid var(--line);position:relative}
+figure>a:hover,.shot>a:hover{border-color:var(--cyan)}
+figcaption{color:var(--mute);font-size:1rem;margin-top:.5em;max-width:var(--prose)}
+figcaption .open{white-space:nowrap}
+.shot{position:relative}
+.pin{
+  position:absolute;transform:translate(-50%,-50%);width:30px;height:30px;display:grid;place-items:center;
+  font:800 15px var(--display);color:var(--bg);background:var(--yellow);border:2px solid var(--bg);
+  border-radius:50%;box-shadow:0 0 0 2px var(--yellow),0 0 14px rgba(245,230,99,.6);pointer-events:none;
+}
+ol.legend{list-style:none;padding:0;counter-reset:l;margin:1em 0}
+ol.legend>li{counter-increment:l;position:relative;padding:4px 0 4px 44px;margin:.5em 0}
+ol.legend>li::before{
+  content:counter(l);position:absolute;left:0;top:4px;width:30px;height:30px;display:grid;place-items:center;
+  font:800 15px var(--display);color:var(--bg);background:var(--yellow);border-radius:50%;
+}
+
+/* ---------- passos ---------- */
+ol.steps{counter-reset:s;list-style:none;padding:0;margin:1em 0}
+ol.steps>li{
+  counter-increment:s;position:relative;margin:10px 0;padding:14px 16px 14px 62px;
+  background:linear-gradient(180deg,var(--card),var(--bg2));border:1px solid var(--line);
+  clip-path:polygon(0 0,calc(100% - var(--cut)) 0,100% var(--cut),100% 100%,0 100%);
+}
+ol.steps>li::before{
+  content:counter(s);position:absolute;left:14px;top:14px;
+  font:800 .95rem var(--display);color:var(--bg);background:var(--cyan);
+  width:34px;height:28px;display:grid;place-items:center;
+  clip-path:polygon(0 0,100% 0,100% 70%,80% 100%,0 100%);
+}
+ol.steps .sub{display:block;color:var(--mute);font-size:1rem;margin-top:.2em}
+
+/* ---------- código, teclas, caixas ---------- */
+code{font:.9em var(--mono);color:var(--yellow);background:rgba(245,230,99,.08);border:1px solid rgba(245,230,99,.22);padding:0 5px;overflow-wrap:anywhere}
+kbd{font:.85em var(--mono);color:#fff;background:var(--bg2);border:1px solid var(--mute);border-bottom-width:2px;padding:0 6px}
+.port{font:.85em var(--mono);padding:0 6px;border:1px solid currentColor;white-space:nowrap}
+.p-out{color:#ff9a3c}.p-in{color:var(--yellow)}.p-aout{color:#ff6b6b}.p-ain{color:#fff}
+.box{
+  margin:1.2em 0;padding:12px 16px 12px 18px;background:var(--card);max-width:var(--prose);
+  border:1px solid var(--line);border-left:3px solid var(--cyan);
+}
+.box p:last-child,.box ul:last-child{margin-bottom:0}
+.box .k{display:block;font:700 1rem var(--body);color:var(--cyan);margin-bottom:2px}
+.box.warn{border-left-color:var(--yellow)}.box.warn .k{color:var(--yellow)}
+.box.test{border-left-color:var(--pink)}.box.test .k{color:var(--pink)}
+
+.tbl{overflow-x:auto;border:1px solid var(--line);background:var(--bg2);margin:1em 0;max-width:var(--prose)}
+table{width:100%;border-collapse:collapse;font-size:1rem}
+th{font:700 .95rem var(--body);color:var(--pink);background:rgba(255,42,109,.08);border-bottom:1px solid var(--pink);letter-spacing:.02em}
+th,td{text-align:left;padding:8px 12px;vertical-align:top}
+td{border-bottom:1px solid var(--line)}
+tr:last-child td{border-bottom:0}
+
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.two figure{margin:.6em 0}
+.small{font-size:1rem;color:var(--mute)}
+
+.trouble dt{font-weight:700;color:#fff;margin-top:.8em}
+.trouble dd{margin:.1em 0 0;color:var(--ink)}
+
+footer{margin-top:4em;padding-top:1em;border-top:1px dashed var(--line);font-size:1rem;color:var(--mute)}
+footer p{margin:.3em 0}
+
+@media (prefers-reduced-motion:reduce){
+  html{scroll-behavior:auto}
+  *{transition:none!important;animation:none!important}
+}
+@media (max-width:720px){
+  .two{grid-template-columns:1fr}
+  .scroll-hint{display:block}
+}
+@media (max-width:480px){
+  body{font-size:17px}
+  ol.steps>li{padding-left:56px}
+  th,td{padding:7px 9px}
+  .pin{width:22px;height:22px;font-size:12px;border-width:1px}
+  .metro-key div{grid-template-columns:48px 1fr;gap:10px}
+  .sym{width:48px}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#conteudo">Pular para o conteúdo</a>
+<main>
+
+<header class="masthead">
+<p class="meta">Módulo para <b>Foundry VTT</b> · testado no <b>14.367</b></p>
+<h1>Lumenn Frame</h1>
+<p class="tagline">Guia de uso para mestres</p>
+<!--
+  TODO(human): escreva aqui a abertura "por que usar o Lumenn Frame na sua mesa".
+  2 a 4 linhas, no seu tom de autor, falando com o mestre ("você").
+  Conte o problema que o módulo resolve na sua mesa (por exemplo, a pausa para
+  caçar cena e música) e o que muda na sessão. Sem promessa que o README não faz.
+  Ao escrever, troque o parágrafo padrão logo abaixo pelo seu texto.
+-->
+<p class="lead">Antes da sessão, você desenha o caminho que a história pode seguir: as cenas, a música de cada uma e como se passa de uma para outra. Na hora do jogo, você clica na próxima cena. O módulo faz a troca com a transição e o áudio que você deixou prontos. É para mestres que querem uma sessão fluida, sem caçar arquivos enquanto a mesa espera.</p>
+
+<section class="install" id="instalar" aria-labelledby="instalar-t">
+<h2 id="instalar-t">Instalar</h2>
+<ol>
+<li>No Foundry, abra <strong>Add-on Modules → Install Module</strong>.</li>
+<li>Cole este endereço em <strong>Manifest URL</strong> e clique em <strong>Install</strong>:
+<code class="manifest">https://github.com/SoftMissT/Lumenn-Frame/releases/latest/download/module.json</code></li>
+<li>Abra seu mundo, vá em <strong>Manage Modules</strong>, habilite <strong>Lumenn Frame</strong> e salve.</li>
+<li>Recarregue a página (<kbd>F5</kbd>).</li>
+</ol>
+<p class="small">Para atualizar, use o botão de atualização do Foundry ou reinstale pela mesma URL. Depois, <kbd>F5</kbd>. Seus storyboards ficam salvos no mundo.</p>
+</section>
+
+<nav aria-label="Seções desta página">
+<ul>
+<li><a href="#instalar">Instalar</a></li>
+<li><a href="#tela"><span>1</span>A tela</a></li>
+<li><a href="#ligacoes"><span>2</span>Ligações</a></li>
+<li><a href="#hives"><span>3</span>Hives</a></li>
+<li><a href="#ao-vivo"><span>4</span>Ao Vivo</a></li>
+<li><a href="#primeiro"><span>→</span>Primeiro storyboard</a></li>
+<li><a class="adv" href="#pacote"><span>5</span>Pacote JSON (avançado)</a></li>
+</ul>
+</nav>
+</header>
+
+<div id="conteudo"></div>
+
+<!-- ============ 1. A TELA ============ -->
+<section id="tela" aria-labelledby="tela-t">
+<h2 id="tela-t"><span class="idx">1</span>O que aparece na tela</h2>
+<p>Pense num <strong>mapa de metrô</strong>. O editor desenha a sua campanha do mesmo jeito.</p>
+
+<dl class="metro-key">
+<div>
+<dt><svg class="sym" viewBox="0 0 64 36" aria-hidden="true"><rect x="4" y="6" width="56" height="24" fill="#11142a" stroke="#ffb547" stroke-width="2"/></svg></dt>
+<dd><strong>Caixa = um lugar</strong>Quase sempre uma cena do Foundry. Também pode ser uma música ou uma nota sua.</dd>
+</div>
+<div>
+<dt><svg class="sym" viewBox="0 0 64 36" aria-hidden="true"><line x1="2" y1="18" x2="62" y2="18" stroke="#ffb547" stroke-width="3"/></svg></dt>
+<dd><strong>Linha = um caminho</strong>Neste guia, a linha se chama <strong>ligação</strong>. Ela leva a mesa de um lugar para outro.</dd>
+</div>
+<div>
+<dt><svg class="sym" viewBox="0 0 64 36" aria-hidden="true"><rect x="2" y="2" width="60" height="32" fill="none" stroke="#ff2a6d" stroke-width="2" stroke-dasharray="6 4"/><rect x="9" y="13" width="16" height="10" fill="#0d1020" stroke="#ffb547"/><rect x="39" y="13" width="16" height="10" fill="#0d1020" stroke="#ffb547"/><line x1="25" y1="18" x2="39" y2="18" stroke="#ffb547" stroke-width="2"/></svg></dt>
+<dd><strong>Hive = uma caixa com um mapa menor dentro</strong>Uma cidade com distritos, um distrito com salas.</dd>
+</div>
+</dl>
+
+<p>Abaixo, a campanha de exemplo <strong>Cidade Velha</strong>, desenhada como mapa de metrô. São os mesmos lugares e caminhos dos prints desta página.</p>
+
+<div class="map">
+<svg viewBox="0 0 820 430" role="img" aria-labelledby="map-t map-d">
+<title id="map-t">Mapa da campanha Cidade Velha</title>
+<desc id="map-d">Portão da Cidade, marcado como início, liga a Praça Central com a transição Dip to Black. Praça Central liga ao Mercado com Fade e à Hive Taverna do Corvo com Cutscene de filme. Mercado liga à Torre do Relógio com Glitch Lumenn. A Hive Taverna do Corvo liga à Hive Catacumbas com Íris. Dentro da Taverna do Corvo há três salas: Praça Central e Mercado, ligadas por Cutscene, e Torre do Relógio. Dentro das Catacumbas há duas salas: Praça Central e Torre do Relógio. A música Chuva na cidade tem ligação de áudio com Portão da Cidade e com Praça Central.</desc>
+<!-- ligações de áudio -->
+<path class="aud" d="M190 64 L95 200"/>
+<path class="aud" d="M260 64 L340 200"/>
+<!-- ligações -->
+<line class="flow" x1="160" y1="223" x2="270" y2="223"/>
+<text class="tr" x="215" y="212" text-anchor="middle">Dip to Black</text>
+<line class="flow" x1="345" y1="246" x2="345" y2="360"/>
+<text class="tr" x="355" y="308">Fade</text>
+<line class="flow" x1="420" y1="383" x2="520" y2="383"/>
+<text class="tr" x="470" y="372" text-anchor="middle">Glitch Lumenn</text>
+<line class="flow" x1="420" y1="212" x2="500" y2="160"/>
+<text class="tr" x="452" y="218">Cutscene de filme</text>
+<line class="flow" x1="700" y1="190" x2="700" y2="232"/>
+<text class="tr" x="710" y="216">Íris</text>
+<!-- música -->
+<rect class="mus" x="140" y="24" width="170" height="40"/>
+<text x="225" y="50" text-anchor="middle" style="fill:#d9b8ff">♪ Chuva na cidade</text>
+<!-- cenas -->
+<rect class="st" x="20" y="200" width="140" height="46"/>
+<text class="st-lbl" x="90" y="229" text-anchor="middle">Portão da Cidade</text>
+<rect x="20" y="186" width="44" height="16" fill="#00f0ff"/>
+<text class="tag-i" x="42" y="198" text-anchor="middle">INÍCIO</text>
+<rect class="st" x="270" y="200" width="150" height="46"/>
+<text class="st-lbl" x="345" y="229" text-anchor="middle">Praça Central</text>
+<rect class="st" x="270" y="360" width="150" height="46"/>
+<text class="st-lbl" x="345" y="389" text-anchor="middle">Mercado</text>
+<rect class="st" x="520" y="360" width="170" height="46"/>
+<text class="st-lbl" x="605" y="389" text-anchor="middle">Torre do Relógio</text>
+<!-- Hive Taverna do Corvo -->
+<rect class="hive" x="500" y="20" width="300" height="170"/>
+<text class="hive-t" x="514" y="46">Taverna do Corvo</text>
+<text class="tr" x="514" y="66">Hive · 3 salas</text>
+<rect class="mini" x="514" y="82" width="116" height="30"/>
+<text class="mini-lbl" x="572" y="102" text-anchor="middle">Praça Central</text>
+<rect class="mini" x="672" y="82" width="116" height="30"/>
+<text class="mini-lbl" x="730" y="102" text-anchor="middle">Mercado</text>
+<line class="flow" x1="630" y1="97" x2="672" y2="97" style="stroke-width:2"/>
+<text class="tr" x="651" y="130" text-anchor="middle" style="font-size:11px">Cutscene</text>
+<rect class="mini" x="514" y="142" width="130" height="30"/>
+<text class="mini-lbl" x="579" y="162" text-anchor="middle">Torre do Relógio</text>
+<!-- Hive Catacumbas -->
+<rect class="hive" x="560" y="232" width="240" height="114"/>
+<text class="hive-t" x="574" y="256">Catacumbas</text>
+<text class="tr" x="574" y="275">Hive · 2 salas</text>
+<rect class="mini" x="572" y="290" width="104" height="30"/>
+<text class="mini-lbl" x="624" y="310" text-anchor="middle">Praça Central</text>
+<rect class="mini" x="684" y="290" width="108" height="30"/>
+<text class="mini-lbl" x="738" y="310" text-anchor="middle">Torre do Relógio</text>
+</svg>
+</div>
+<p class="scroll-hint" aria-hidden="true">Arraste o mapa para o lado para ver tudo.</p>
+<p class="small">Linha cheia: ligação, com o nome da transição. Linha tracejada violeta: ligação de áudio (a música toca naquela cena). Caixa rosa tracejada: Hive, com as salas de dentro. As três notas do exemplo ficaram fora do desenho.</p>
+
+<h3>O mesmo mapa no editor</h3>
+<figure>
+<div class="shot">
+<a href="img/01-editor-grafo.png" aria-label="Abrir o print do editor em tamanho cheio">
+<img src="img/01-editor-grafo.png" width="1440" height="872" alt="Editor do Lumenn Frame em modo Edição com a campanha Cidade Velha. No canvas: a música Chuva na cidade ligada a Portão da Cidade e Praça Central; as Hives Taverna do Corvo e Catacumbas; as cenas Mercado e Torre do Relógio; e três notas. À direita, o painel Onde estou mostra 4 cenas, 1 áudio, 2 Hives e 7 sinapses, e a Biblioteca de Hives.">
+</a>
+<span class="pin" aria-hidden="true" style="left:13%;top:11%">1</span>
+<span class="pin" aria-hidden="true" style="left:47%;top:11%">2</span>
+<span class="pin" aria-hidden="true" style="left:38%;top:72%">3</span>
+<span class="pin" aria-hidden="true" style="left:5%;top:30%">4</span>
+<span class="pin" aria-hidden="true" style="left:94%;top:12%">5</span>
+</div>
+<figcaption>O editor em modo Edição. <a class="open" href="img/01-editor-grafo.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+
+<ol class="legend">
+<li><strong>Topo, à esquerda:</strong> o seletor de storyboards e as abas <strong>Grafo</strong>, <strong>Transição</strong> e <strong>Cena</strong>.</li>
+<li><strong>Topo, no meio:</strong> <strong>Edição / Ao Vivo</strong>, <strong>+ Storyboard</strong>, <strong>+ Hive</strong>, <strong>Ver Hive</strong> e <strong>Destinos</strong>.</li>
+<li><strong>Canvas:</strong> o mapa. Cada caixa é um lugar, uma música ou uma nota. Cada linha é uma ligação, com o nome da transição escrito nela.</li>
+<li><strong>Barra da esquerda:</strong> selecionar, criar nota (<kbd>N</kbd>) e enquadrar tudo.</li>
+<li><strong>Inspector, à direita:</strong> mostra e edita o que está selecionado. Sem seleção, mostra <strong>Onde estou</strong> e a biblioteca de Hives.</li>
+</ol>
+
+<h3>Nomes que a tela usa</h3>
+<p>A interface usa outros nomes para as mesmas coisas. Este guia usa um só.</p>
+<div class="tbl"><table>
+<thead><tr><th>Na tela</th><th>Neste guia</th></tr></thead>
+<tbody>
+<tr><td>Aba <strong>Grafo</strong></td><td>O mapa</td></tr>
+<tr><td><strong>Nó</strong></td><td>Caixa</td></tr>
+<tr><td><strong>FLOW</strong></td><td>Ligação (o caminho da história)</td></tr>
+<tr><td><strong>AUDIO</strong></td><td>Ligação de áudio (música ou efeito sonoro numa cena)</td></tr>
+<tr><td><strong>Sinapses</strong>, no painel Onde estou</td><td>Ligações. No exemplo há 5 ligações e 2 ligações de áudio, e o painel mostra 7 sinapses.</td></tr>
+<tr><td>Bloco <strong>Rota</strong>, no Inspector</td><td>Nome e condição de uma ligação</td></tr>
+<tr><td><strong>Aresta</strong> ou <strong>edge</strong> (configurações e guia avançado)</td><td>Ligação</td></tr>
+</tbody>
+</table></div>
+
+<h3>Mexer em várias caixas de uma vez</h3>
+<figure>
+<a href="img/02-selecao.png" aria-label="Abrir o print da seleção em tamanho cheio">
+<img src="img/02-selecao.png" width="1440" height="872" loading="lazy" alt="As caixas Mercado e Torre do Relógio selecionadas com contorno branco. O Inspector mostra 2 nós selecionados, com cores, Marcar cenas como visitáveis, Desmarcar visitáveis, Limpar seleção e Excluir selecionados.">
+</a>
+<figcaption>Duas caixas selecionadas. O Inspector age sobre as duas. <a class="open" href="img/02-selecao.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+<ul>
+<li>Em Edição, arraste no vazio para desenhar um retângulo. Tudo que ele toca entra na seleção.</li>
+<li><kbd>Shift</kbd> + clique soma uma caixa. <kbd>Ctrl</kbd> + clique tira.</li>
+<li>Arrastar uma caixa move todas as selecionadas. <kbd>Esc</kbd> limpa a seleção.</li>
+</ul>
+</section>
+
+<!-- ============ 2. LIGAÇÕES ============ -->
+<section id="ligacoes" aria-labelledby="ligacoes-t">
+<h2 id="ligacoes-t"><span class="idx">2</span>Ligações</h2>
+<p>Uma ligação é o caminho de um lugar para outro. Ela guarda a <strong>transição</strong>: o efeito que a mesa vê na troca de cena.</p>
+<ul>
+<li><strong>Vale nos dois sentidos.</strong> Ligar A → B já permite voltar de B para A, com a mesma transição.</li>
+<li><strong>A ligação de áudio tem mão única.</strong> Ela liga uma música ou um efeito sonoro a uma cena.</li>
+</ul>
+
+<h3>Criar uma ligação</h3>
+<ol class="steps">
+<li>Clique na porta de saída da cena: <span class="port p-out">FLOW OUT</span>, laranja.</li>
+<li>Clique na porta de entrada da próxima cena: <span class="port p-in">FLOW IN</span>, amarela.
+<span class="sub">Com <kbd>Shift</kbd>, você emenda várias ligações seguidas. <kbd>Esc</kbd> cancela. Arrastar de porta a porta também funciona.</span></li>
+</ol>
+<p>Para a música: saia da porta <span class="port p-aout">AUDIO OUT</span> (vermelha) do áudio e clique na porta <span class="port p-ain">AUDIO IN</span> (branca) da cena onde ele deve tocar.</p>
+
+<h3>Escolher a transição</h3>
+<p>Dê <strong>duplo clique na ligação</strong> ou abra a aba <strong>Transição</strong>. Você vê a troca antes de usar na mesa. Todos os tempos são em segundos, e toda mudança fica gravada na ligação na hora.</p>
+<figure>
+<a href="img/05-transicao.png" aria-label="Abrir o print da aba Transição em tamanho cheio">
+<img src="img/05-transicao.png" width="1440" height="872" loading="lazy" alt="Aba Transição. À esquerda, a lista das 5 ligações da Cidade Velha, com Mercado para Torre do Relógio selecionada. No meio, o monitor com a cena A, os botões Tocar e Repetir e a linha do tempo com início, corte e fim. À direita, os efeitos por grupo, com Glitch Lumenn marcado, e a duração.">
+</a>
+<figcaption>Aba Transição: as ligações à esquerda, a prévia no meio e os efeitos à direita. Aqui, Mercado → Torre do Relógio usa Glitch Lumenn. <a class="open" href="img/05-transicao.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+<ul>
+<li><strong>Quatro grupos de efeito:</strong> movimento de câmera, jogo/RPG, cinema e os efeitos do próprio Foundry.</li>
+<li><strong>Efeitos de cinema</strong> aparecem só para os jogadores. A tela do mestre não escurece.</li>
+<li><strong>6 stingers de vídeo</strong> prontos. Eles têm fundo transparente, que pode não funcionar no Safari e no Firefox.</li>
+<li><strong>Compêndio Lumenn Frame: Transições</strong>, com 19 macros. Selecione uma ligação e rode a macro.</li>
+</ul>
+
+<h3>Ver as duas pontas da ligação</h3>
+<figure>
+<a href="img/06-cena.png" aria-label="Abrir o print da aba Cena em tamanho cheio">
+<img src="img/06-cena.png" width="1440" height="872" loading="lazy" alt="Aba Cena com Mercado (A) e Torre do Relógio (B) lado a lado. Cada uma mostra Não pré-carregada, o botão Pré-carregar, Configurar cena e Ver só na minha tela. Torre do Relógio está marcada como Visitável pelos jogadores.">
+</a>
+<figcaption>Aba Cena: as duas cenas da ligação, com o pré-carregamento e a opção Visitável pelos jogadores. <a class="open" href="img/06-cena.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+
+<h3>Dar nome e condição</h3>
+<p>Clique numa ligação. No bloco <strong>Rota</strong> do Inspector, preencha <strong>Nome da rota</strong> e <strong>Condição (só o GM vê)</strong>.</p>
+<ul>
+<li>Quando você salta por essa ligação, a condição aparece só para você, como lembrete. Ela não bloqueia nada.</li>
+</ul>
+<div class="box warn"><span class="k">Cuidado com spoiler</span><p>O nome da rota pode chegar à tela dos jogadores. Guarde o segredo na condição, não no nome.</p></div>
+</section>
+
+<!-- ============ 3. HIVES ============ -->
+<section id="hives" aria-labelledby="hives-t">
+<h2 id="hives-t"><span class="idx">3</span>Hives</h2>
+<p>Uma Hive é uma caixa com um mapa menor dentro: um storyboard que mora dentro de outro. Uma cidade com distritos, um distrito com salas.</p>
+<ol class="steps">
+<li>Clique em <strong>+ Hive</strong>, no topo. A Hive nova aparece no centro da vista.</li>
+<li>Clique em <strong>Ver Hive</strong> para ver o nível atual como mapa.</li>
+<li>Clique em <strong>Abrir Hive</strong> para entrar nela e montar o mapa de dentro.</li>
+</ol>
+<figure>
+<a href="img/03-ver-hive.png" aria-label="Abrir o print de Ver Hive em tamanho cheio">
+<img src="img/03-ver-hive.png" width="1440" height="872" loading="lazy" alt="Ver Hive sobre o canvas da Cidade Velha: 2 Hives e 4 locais. O cartão Taverna do Corvo lista Praça Central, Mercado e Torre do Relógio. O cartão Catacumbas lista Praça Central e Torre do Relógio. Cada cartão tem o botão Abrir Hive.">
+</a>
+<figcaption>Ver Hive: cada Hive do nível, com as salas de dentro e o botão Abrir Hive. <a class="open" href="img/03-ver-hive.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+
+<h3>Portas: por onde a mesa entra e sai</h3>
+<p>Toda Hive com pelo menos uma cena já nasce com uma porta de entrada e uma de saída. Você renomeia, move e apaga portas, mas a última de cada lado fica.</p>
+<p>No Ao Vivo, entrar numa Hive leva a mesa para a cena da porta de entrada.</p>
+<figure>
+<a href="img/04-hive-portas.png" aria-label="Abrir o print das portas da Hive em tamanho cheio">
+<img src="img/04-hive-portas.png" width="1440" height="872" loading="lazy" alt="Dentro da Hive Taverna do Corvo: as salas Praça Central, Mercado e Torre do Relógio, a música Taverna: Alaúde e o efeito sonoro SFX curto. O Inspector mostra Capa da Hive automática, as portas Entrada em Praça Central, Saída 2 em Mercado e Saída 3 em Torre do Relógio, a transição de entrada Íris e a de saída Cutscene de filme.">
+</a>
+<figcaption>Dentro da Taverna do Corvo. A entrada é a Praça Central; as saídas são Mercado e Torre do Relógio. <a class="open" href="img/04-hive-portas.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+<ul>
+<li><strong>De Hive para Hive:</strong> ligue a porta de saída de uma Hive à caixa de outra. A mesa sai de uma e chega na porta de entrada da outra, numa transição só.</li>
+<li><strong>Música da Hive:</strong> a música ligada à caixa da Hive toca nas salas de dentro que não têm música própria. Música própria da sala vence. O efeito sonoro é sempre da sala.</li>
+<li><strong>Capa:</strong> vem da primeira cena com imagem, ou da cena que você escolher em <strong>Capa da Hive</strong>.</li>
+<li><strong>Exportar</strong> guarda a Hive no compêndio do mundo e em arquivo. <strong>Importar Hive…</strong> traz de volta.</li>
+</ul>
+</section>
+
+<!-- ============ 4. AO VIVO ============ -->
+<section id="ao-vivo" aria-labelledby="ao-vivo-t">
+<h2 id="ao-vivo-t"><span class="idx">4</span>Ao Vivo</h2>
+<p>Ao Vivo é o modo de jogar. Só o mestre conduz. <strong>Clique numa cena para levar a mesa até ela.</strong></p>
+<figure>
+<a href="img/07-ao-vivo.png" aria-label="Abrir o print do modo Ao Vivo em tamanho cheio">
+<img src="img/07-ao-vivo.png" width="1440" height="872" loading="lazy" alt="Modo Ao Vivo com a Cidade Velha. Embaixo à esquerda, o painel Notas com 3 notas: Boas-vindas, Lembrar e Gancho: o relógio parou. À direita, Onde estou mostra Praça Central como saída do nó ativo, 27 destinos e o nó de áudio Chuva na cidade.">
+</a>
+<figcaption>Ao Vivo: a cena atual em destaque e as notas do mestre à mão. <a class="open" href="img/07-ao-vivo.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+<ul>
+<li><strong>Notas:</strong> o painel embaixo à esquerda lista as notas. Você edita ali mesmo, durante o jogo.</li>
+<li><strong>Áudio:</strong> clique numa caixa de áudio para tocar a música ou o efeito sem trocar de cena.</li>
+<li><strong>Botão direito</strong> numa caixa abre o menu dela.</li>
+</ul>
+<div class="box warn"><span class="k">Notas não são cofre</span><p>Os jogadores não veem as notas no editor. Mas o texto fica nas configurações do mundo, e quem entende de navegador consegue ler. Não guarde segredos de campanha nas notas.</p></div>
+
+<h3>Destinos: ir para qualquer lugar</h3>
+<div class="two">
+<figure>
+<a href="img/08-destinos.png" aria-label="Abrir o print de Destinos em tamanho cheio">
+<img src="img/08-destinos.png" width="720" height="620" loading="lazy" alt="Janela Destinos, em Cidade Velha. Busca por nome ou endereço, filtros Todos 27, Cenas 9, Hives 12, Áudio 3 e Outros 3, a lista Recentes e as cenas da Cidade Velha, cada uma com Pré-carregar e Entrar.">
+</a>
+<figcaption>Destinos. <a class="open" href="img/08-destinos.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+<div>
+<ul>
+<li>Clique em <strong>Destinos</strong>, no topo.</li>
+<li>Busque qualquer cena, Hive ou nota da campanha.</li>
+<li><kbd>P</kbd> pré-carrega. <kbd>Enter</kbd> entra.</li>
+<li><strong>Pré-carregar</strong> baixa o mapa da cena antes, só no seu computador, para a troca sair sem espera. Selo girando: carregando. Verde: pronta. Vermelho: falhou.</li>
+</ul>
+</div>
+</div>
+
+<h3>Ligação automática e portais</h3>
+<p>No Ao Vivo, você pode saltar para <strong>qualquer sala</strong>, mesmo sem ligação desenhada. O módulo troca a cena e desenha a ligação para você.</p>
+<ul>
+<li><strong>Já existe ligação?</strong> Ele usa essa ligação e a transição dela.</li>
+<li><strong>As duas salas têm uma Hive em comum acima delas?</strong> A ligação nasce nessa Hive. Um aviso diz onde.</li>
+<li><strong>Não têm nada em comum?</strong> Nasce um <strong>portal</strong> (caixa ciano) na Hive de onde você saiu, apontando para a sala de destino. No Ao Vivo, clique no portal para ir até lá.</li>
+<li><strong>Na volta</strong>, ele reaproveita o que criou. Nada duplica.</li>
+</ul>
+<p>A ligação criada sozinha usa a transição padrão do mundo. Clique nela para trocar.</p>
+<div class="box test"><span class="k">O que foi testado</span><p>Testado no Foundry 14.367, só com o mestre conectado. <strong>Não testado:</strong> a tela do jogador e trocar a transição de uma ligação de portal.</p></div>
+
+<h3>Pedidos de visita</h3>
+<p>Marque uma cena como <strong>Visitável pelos jogadores</strong>. O jogador pede para olhar, você aprova, e só a tela dele vai para a cena. A mesa não se mexe.</p>
+<figure>
+<a href="img/09-visita.png" aria-label="Abrir o print da visita do jogador em tamanho cheio">
+<img src="img/09-visita.png" width="1280" height="720" loading="lazy" alt="Tela do jogador no Foundry durante uma visita ao Mercado. No topo, a faixa: Visita privada, só você vê isto, a mesa continua onde estava, com o botão Voltar à mesa.">
+</a>
+<figcaption>A visita, vista pelo jogador. <a class="open" href="img/09-visita.png">Ver em tamanho cheio</a></figcaption>
+</figure>
+<ol class="steps">
+<li>O jogador clica no ícone de porta <strong>Pedir visita</strong>, no grupo de Tokens, à esquerda.</li>
+<li>Ele escolhe a cena e clica em <strong>Pedir visita</strong>. Você decide.</li>
+<li>Se você aprovar, só a tela dele vai para a cena, com uma faixa no topo.</li>
+<li>Ele clica em <strong>Voltar à mesa</strong> quando terminar. Se você trocar de cena, ele acompanha.</li>
+</ol>
+<p class="small">A visita é uma experiência, não um controle de acesso: os dados da cena já chegam ao navegador de todo jogador.</p>
+</section>
+
+<!-- ============ PRIMEIRO STORYBOARD ============ -->
+<section id="primeiro" aria-labelledby="primeiro-t">
+<h2 id="primeiro-t"><span class="idx">→</span>Seu primeiro storyboard</h2>
+<p>Cerca de 5 minutos. Um passo por vez.</p>
+<ol class="steps">
+<li><strong>Abra o editor.</strong> Na barra de ferramentas à esquerda, no grupo de Tokens, clique no ícone de filme <strong>Lumenn Frame</strong>. Só o mestre vê.</li>
+<li><strong>Crie um storyboard</strong> com <strong>+ Storyboard</strong>, no topo.</li>
+<li><strong>Traga as peças.</strong> Arraste cenas, playlists ou faixas da barra lateral do Foundry para o canvas. Uma pasta traz tudo que está dentro dela.</li>
+<li><strong>Ligue as cenas.</strong> Clique em <span class="port p-out">FLOW OUT</span> de uma cena e em <span class="port p-in">FLOW IN</span> da próxima.</li>
+<li><strong>Ligue o áudio.</strong> De <span class="port p-aout">AUDIO OUT</span> do áudio até <span class="port p-ain">AUDIO IN</span> da cena.</li>
+<li><strong>Ajuste a transição.</strong> Duplo clique na ligação. Escolha o efeito vendo a prévia.</li>
+<li><strong>Marque o início.</strong> Selecione a primeira cena e clique em <strong>Início</strong> no Inspector.</li>
+<li><strong>Jogue.</strong> Mude para <strong>Ao Vivo</strong> e clique na próxima cena.</li>
+</ol>
+<p class="small">Por macro, o editor abre com <code>game.modules.get("lumenn-frame").api.openStoryboard()</code>.</p>
+
+<h3>Se algo não funcionar</h3>
+<dl class="trouble">
+<dt>Atualizei e nada mudou.</dt>
+<dd>Recarregue a página (<kbd>F5</kbd>). O Foundry guarda a versão antiga até recarregar.</dd>
+<dt>Não vejo o botão do Lumenn Frame.</dt>
+<dd>Ele aparece só para o mestre, no grupo de Tokens. Confira se o módulo está habilitado no mundo.</dd>
+<dt>Aparecem duas linhas entre as mesmas cenas.</dt>
+<dd>Selecione a ligação e clique em <strong>Unificar</strong> no Inspector. Isso acontece em mundos de antes da 0.1.0.</dd>
+<dt>O pré-carregamento diz "Falhou".</dt>
+<dd>O fundo da cena não foi encontrado. Confira o arquivo da imagem na configuração da cena.</dd>
+<dt>O áudio não troca.</dt>
+<dd>O áudio precisa de uma ligação de áudio até a cena de destino e de uma fonte escolhida. Confira também o modo de áudio da ligação.</dd>
+</dl>
+</section>
+
+<!-- ============ 5. PACOTE JSON ============ -->
+<section id="pacote" aria-labelledby="pacote-t">
+<h2 id="pacote-t"><span class="idx">5</span>Pacote JSON <span class="adv-flag">avançado</span></h2>
+<p>Você não precisa disto para usar o módulo. Tudo acima funciona arrastando e clicando.</p>
+<p>Um <strong>pacote</strong> é um arquivo JSON que monta uma Hive inteira de uma vez: Hives menores, salas, ligações, música e nota do mestre.</p>
+<ol class="steps">
+<li>Em modo Edição, no Inspector, clique em <strong>Modelo de pacote</strong> para baixar um exemplo comentado.</li>
+<li>Edite o arquivo. No pacote, a ligação aparece como <code>links</code>, e o nome da rota como <code>label</code>.</li>
+<li>Clique em <strong>Importar pacote…</strong>, ao lado de <strong>Importar Hive…</strong>, e escolha o arquivo.</li>
+<li>Abra o Journal <strong>Relatório</strong>. Ele lista o que foi criado, os avisos e as falhas. Só o mestre vê.</li>
+</ol>
+<p>Um JSON com erro não trava nada: o erro vai para o relatório.</p>
+<p><a href="guia/guia.html"><strong>Abrir o guia do pacote JSON</strong></a>: passo a passo, exemplo completo, limites e códigos do relatório.</p>
+<p class="small">Referência do formato: <a href="https://github.com/SoftMissT/Lumenn-Frame/blob/main/docs/pack-format.md">pack-format.md no GitHub</a>. Como montar a mesa: <a href="https://github.com/SoftMissT/Lumenn-Frame/blob/main/docs/guia-criar-cenarios.md">guia-criar-cenarios.md no GitHub</a>.</p>
+</section>
+
+<footer>
+<p><strong>Compatibilidade:</strong> testado no Foundry 14.367. Foundry 13.350 ou mais novo deve funcionar, mas não foi testado nesta versão.</p>
+<p>Encontrou um problema? <a href="https://github.com/SoftMissT/Lumenn-Frame/issues">Abra uma issue</a> com a versão do Foundry, a versão do módulo e o que aconteceu.</p>
+<p><a href="https://github.com/SoftMissT/Lumenn-Frame">Código no GitHub</a> · licença GPL-3.0.</p>
+</footer>
+</main>
+</body>
+</html>

@@ -4,12 +4,14 @@ import { readFileSync } from 'node:fs';
 import {
     PackTimeoutError,
     buildReportJournalData,
+    buildSafeReportSummary,
     buildScenePayload,
     matchAudio,
     rootGraphOf,
     runPackImport,
     withTimeout,
 } from '../scripts/pack-import.mjs';
+import { splitPrivateNotes } from '../scripts/graph-store.mjs';
 import { buildReport } from '../scripts/pack-report.mjs';
 
 const TEMPLATE = readFileSync(new URL('../templates/pack-template.json', import.meta.url), 'utf8');
@@ -415,4 +417,39 @@ test('buildReportJournalData, rootGraphOf e withTimeout', async () => {
         /síncrono/
     );
     assert.equal(await withTimeout(() => 7, 20), 7);
+});
+
+test('LF-QA-01/02: verifyGraphs falha em divergência; showReport evita Journal compartilhado; splitPrivateNotes isola notas GM', async () => {
+    const text = rawPack([{ id: 'H', name: 'Yusung', parent: null, rooms: [room('a', { gmNote: 'SEGREDO_QA_MARKER' })] }]);
+
+    const badVerify = stubDeps({ verifyGraphs: () => false });
+    const failRes = await runPackImport(text, badVerify.deps, { open: false });
+    assert.equal(failRes.written, false);
+    assert.deepEqual(fails(failRes), [['E_WRITE_FAILED', '']]);
+    assert.equal(failRes.created.length, 1);
+
+    let shown = null;
+    const gmOnly = stubDeps({
+        createJournal: null,
+        showReport: (report) => {
+            shown = report;
+        },
+    });
+    const okRes = await runPackImport(text, gmOnly.deps, { open: true });
+    assert.equal(okRes.ok, true);
+    assert.equal(okRes.journalId, null);
+    assert.equal(gmOnly.calls.journals.length, 0);
+    assert.equal(shown.pages.length, 4);
+
+    const { graphs: redacted, privateNotes } = splitPrivateNotes(gmOnly.calls.graphs);
+    const noteNode = redacted[0].nodes.find((n) => n.type === 'note');
+    assert.equal(noteNode.data.body, '');
+    assert.equal(noteNode.data.title, 'Nota GM');
+    assert.equal(noteNode.data.privateStored, true);
+    assert.match(privateNotes[noteNode.id].body, /SEGREDO_QA_MARKER/);
+
+    const safe = buildSafeReportSummary(shown, okRes.issues);
+    assert.deepEqual(Object.keys(safe).sort(), ['codes', 'created', 'failures', 'warnings']);
+    assert.equal(JSON.stringify(safe).includes('Yusung'), false);
+    assert.equal(JSON.stringify(safe).includes('SEGREDO_QA_MARKER'), false);
 });

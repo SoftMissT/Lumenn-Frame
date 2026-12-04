@@ -2,6 +2,21 @@
 
 As versões 0.0.x permanecem pré-validação de runtime em Foundry real. Semver: 0.0.x até a primeira validação; então 0.1.0.
 
+## [Unreleased]
+
+## [0.3.1] - 2026-12-04
+
+> Correções de persistência na inicialização/importação (`LF-QA-01`) e confidencialidade do relatório e Notas GM (`LF-QA-02`), além da página de ajuda em `docs/index.html`. **338 testes Node verdes.** Verificado em Node (suíte completa + regressão `LF-QA-01/02`); runtime Foundry 14.367 GM + Player pendente de reteste pós-correção.
+
+### Added
+
+- **Site de ajuda** em `docs/index.html` para o GitHub Pages (pasta `/docs`): uma página em português, HTML e CSS sem build, no visual do guia de Hives. Começa pela tela (analogia de mapa de metrô com a campanha de exemplo "Cidade Velha" e o print legendado), depois ligações, Hives, Ao Vivo, primeiro storyboard e, por último, o pacote JSON como avançado, com link para `docs/guia/guia.html`. Usa um só termo, "ligação", e mapeia os nomes da interface (sinapses, Rota, FLOW, aresta). Prints copiados para `docs/img/` e `docs/.nojekyll` vazio. O GitHub Pages ainda não foi ligado.
+
+### Fixed
+
+- **Duplicidade em `lumenn-frame.graphs` (`LF-QA-01`)**: `openStoryboard()` reutiliza a instância aberta de `LumennGraphApp`, `LumennGraphStore` serializa escritas via `#enqueueWrite` com `ensureInitialGraph()` idempotente, e `runPackImport()` verifica após `importGraphs` se as Hives gravadas existem na configuração canônica (`verifyGraphs`).
+- **Confidencialidade do relatório e Notas GM (`LF-QA-02`)**: `foundryPackDeps()` exibe o relatório em `DialogV2` exclusivo da sessão do GM com download local `.html` (sem gravar `JournalEntry` detalhado no mundo), e `splitPrivateNotes()` isola `title`/`body` de nós `note` em `lumenn-frame.gmNotes` (`scope: 'user'`), removendo texto privado do grafo compartilhado (`scope: 'world'`).
+
 ## [0.3.0] - 2026-12-01
 
 > Ligação automática e nó portal: saltar para uma sala sem ligação cria a ligação sozinho, inclusive entre Hives raiz sem parentesco. **338 testes Node verdes.** Verificado no Foundry 14.367 isolado (:30001) só com o mestre: aresta no pai comum, portal criado na raiz de origem, volta sem duplicata, portal reaproveitado, clique no portal em Ao Vivo troca a cena, aviso de condição da rota. Cliente do jogador, editar a transição de uma ligação de portal e Foundry 13.350 não testados.

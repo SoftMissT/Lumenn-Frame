@@ -76,6 +76,63 @@ export function buildReportJournalData(report, { format = 1, none = 0 } = {}) {
     };
 }
 
+/**
+ * Resumo seguro para armazenamento compartilhado (lista explícita: estado, contagens e códigos).
+ * Nunca inclui nomes de pacote/sala/arquivo, caminhos de mídia ou texto de notas.
+ */
+export function buildSafeReportSummary(report, issues = []) {
+    const counts = report?.counts ?? { created: 0, warnings: 0, failures: 0 };
+    const codes = [...new Set((issues ?? []).map((issue) => issue?.code).filter(Boolean))];
+    return {
+        created: Number(counts.created ?? 0),
+        warnings: Number(counts.warnings ?? 0),
+        failures: Number(counts.failures ?? 0),
+        codes,
+    };
+}
+
+function reportAsHtmlDocument(report) {
+    const sections = (report?.pages ?? [])
+        .map((page) => `<section><h2>${page.name}</h2>${page.html}</section>`)
+        .join('\n');
+    return `<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>${report?.name ?? 'Relatório Lumenn Frame'}</title></head><body><h1>${report?.name ?? 'Relatório Lumenn Frame'}</h1>${sections}</body></html>`;
+}
+
+/** Exibe o relatório completo apenas na sessão do GM, com download local opcional (.html). */
+async function showGmPackReportDialog(report) {
+    const DialogV2 = foundry.applications?.api?.DialogV2;
+    const content = (report?.pages ?? [])
+        .map((page) => `<section class="lf-pack-report-section"><h3>${page.name}</h3>${page.html}</section>`)
+        .join('');
+    if (!DialogV2) return;
+    await DialogV2.wait({
+        window: { title: report?.name ?? 'Relatório de Importação', resizable: true },
+        position: { width: 680, height: 560 },
+        content: `<div class="lf-pack-report-dialog" style="max-height:440px;overflow:auto;padding-right:6px;">${content}</div>`,
+        buttons: [
+            {
+                action: 'download',
+                label: 'Baixar relatório (.html)',
+                icon: 'fas fa-download',
+                callback: () => {
+                    const blob = new Blob([reportAsHtmlDocument(report)], { type: 'text/html;charset=utf-8' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'lumenn-pack-report.html';
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 1000);
+                },
+            },
+            {
+                action: 'close',
+                label: 'Fechar',
+                default: true,
+            },
+        ],
+    });
+}
+
 /** Storyboard de entrada: o grafo que nenhum `hive-ref` do lote aponta. */
 export function rootGraphOf(graphs) {
     const list = Array.isArray(graphs) ? graphs : [];
@@ -344,6 +401,13 @@ export async function runPackImport(text, deps, { fileName = '', open = true } =
                 let why = 'recusada pelo armazenamento (id repetido, grafo malformado ou usuário sem GM)';
                 try {
                     saved = await deps.importGraphs(graphs);
+                    if (saved && typeof deps.verifyGraphs === 'function') {
+                        const verified = await deps.verifyGraphs(saved);
+                        if (verified === false) {
+                            saved = null;
+                            why = 'os grafos gravados não apareceram na configuração canônica após a escrita';
+                        }
+                    }
                 } catch (error) {
                     why = errorText(error);
                 }
@@ -380,10 +444,14 @@ export async function runPackImport(text, deps, { fileName = '', open = true } =
             parsed,
             written,
         });
-        const journal = await deps.createJournal(buildReportJournalData(report, deps.journalConstants?.()));
-        journalId = journal?.id ?? null;
-        if (!journalId) throw new Error('o Journal não foi criado');
-        if (open) deps.openJournal?.(journal);
+        if (typeof deps.createJournal === 'function') {
+            const journal = await deps.createJournal(buildReportJournalData(report, deps.journalConstants?.()));
+            journalId = journal?.id ?? null;
+            if (!journalId) throw new Error('o Journal não foi criado');
+            if (open) deps.openJournal?.(journal);
+        } else if (typeof deps.showReport === 'function') {
+            if (open) await deps.showReport(report);
+        }
         const { created: made, warnings, failures } = report.counts;
         deps.notify?.(failures || !parsed || !written ? 'warn' : 'info', 'LUMENN_FRAME.Pack.Done', {
             name: packName || fileName || DEFAULT_PACK_NAME,
@@ -498,12 +566,15 @@ export function foundryPackDeps() {
         nodeDefaults: (type) => LumennSettings.getNodeDefaults(type),
         newId: (prefix) => `${prefix}_${foundry.utils.randomID(16)}`,
         importGraphs: (graphs) => LumennGraphStore.importGraphs(graphs),
+        verifyGraphs: (saved) => {
+            const ids = new Set(LumennGraphStore.getAll().map((graph) => graph.id));
+            return Array.isArray(saved) && saved.every((graph) => ids.has(graph.id));
+        },
         journalConstants: () => ({
             format: CONST.JOURNAL_ENTRY_PAGE_FORMATS?.HTML ?? 1,
             none: CONST.DOCUMENT_OWNERSHIP_LEVELS?.NONE ?? 0,
         }),
-        createJournal: (data) => CONFIG.JournalEntry.documentClass.create(data),
-        openJournal: (journal) => journal?.sheet?.render(true),
+        showReport: (report) => showGmPackReportDialog(report),
         notify: (level, key, data) => ui.notifications?.[level]?.(game.i18n.format(key, data ?? {})),
         now: () => new Date(),
         timeoutMs: PACK_TIMEOUT_MS,

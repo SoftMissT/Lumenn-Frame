@@ -34,15 +34,52 @@ const HIVE_NODE_DEFAULTS = {
     },
 };
 /**
+ * Separa título/corpo de nós `note` para armazenamento privado do GM (`scope: 'user'`),
+ * deixando apenas um marcador sem conteúdo sensível nos grafos compartilhados (`scope: 'world'`).
+ * Puro: testável em Node sem Foundry.
+ */
+export function splitPrivateNotes(graphs) {
+    const privateNotes = {};
+    const redactedGraphs = (graphs ?? []).map((graph) => ({
+        ...graph,
+        nodes: (graph.nodes ?? []).map((node) => {
+            if (node?.type !== 'note') return structuredClone(node);
+            const data = node.data ?? {};
+            privateNotes[node.id] = {
+                title: String(data.title ?? ''),
+                body: String(data.body ?? ''),
+            };
+            return {
+                ...structuredClone(node),
+                data: {
+                    ...structuredClone(data),
+                    title: 'Nota GM',
+                    body: '',
+                    privateStored: true,
+                },
+            };
+        }),
+    }));
+    return { graphs: redactedGraphs, privateNotes };
+}
+/**
  * LumennGraphStore CRUD de Graphs (Schema v2: nodes[] + edges[]) sobre
  * game.settings (escopo world), com migração não-destrutiva do schema v1
  * (Beats) e backup obrigatório. Todas as escritas são assíncronas (await).
  */
 export class LumennGraphStore {
     static #GRAPHS_KEY = 'graphs';
+    static #GM_NOTES_KEY = 'gmNotes';
     static #LEGACY_KEY = 'storyboards';
     static #LEGACY_BACKUP_KEY = 'legacyBackup';
     static #GRAPHS_BACKUP_KEY = 'graphsBackup';
+    static #writeChain = Promise.resolve();
+    /** Serializa ciclos ler->alterar->gravar no mesmo cliente para evitar corrida na inicialização e importação. */
+    static #enqueueWrite(task) {
+        const next = LumennGraphStore.#writeChain.then(task, task);
+        LumennGraphStore.#writeChain = next.catch(() => {});
+        return next;
+    }
     static registerSettings() {
         game.settings.register(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, {
             name: 'Graphs',
@@ -68,6 +105,50 @@ export class LumennGraphStore {
             type: String,
             default: '',
         });
+        game.settings.register(MODULE_ID, LumennGraphStore.#GM_NOTES_KEY, {
+            name: 'Private GM Notes',
+            scope: 'user',
+            config: false,
+            type: Object,
+            default: {},
+        });
+    }
+    static getPrivateNotes() {
+        if (!game.user?.isGM) return {};
+        return foundry.utils.duplicate(
+            game.settings.get(MODULE_ID, LumennGraphStore.#GM_NOTES_KEY) ?? {}
+        );
+    }
+    static async savePrivateNotes(entries) {
+        if (!game.user?.isGM || !entries || typeof entries !== 'object') return false;
+        const keys = Object.keys(entries);
+        if (!keys.length) return true;
+        return LumennGraphStore.#enqueueWrite(async () => {
+            const current = LumennGraphStore.getPrivateNotes();
+            Object.assign(current, foundry.utils.duplicate(entries));
+            await game.settings.set(MODULE_ID, LumennGraphStore.#GM_NOTES_KEY, current);
+            return true;
+        });
+    }
+    static hydratePrivateNotes(graph) {
+        if (!graph || !game.user?.isGM) return graph;
+        const notes = LumennGraphStore.getPrivateNotes();
+        let changed = false;
+        const nodes = (graph.nodes ?? []).map((node) => {
+            if (node?.type !== 'note') return node;
+            const stored = notes[node.id];
+            if (!stored) return node;
+            changed = true;
+            return {
+                ...node,
+                data: {
+                    ...(node.data ?? {}),
+                    title: stored.title ?? node.data?.title ?? '',
+                    body: stored.body ?? node.data?.body ?? '',
+                },
+            };
+        });
+        return changed ? { ...graph, nodes } : graph;
     }
     static getAll() {
         const data = foundry.utils.duplicate(
@@ -184,21 +265,46 @@ export class LumennGraphStore {
         };
     }
     /* -- CRUD de Graphs ----------------------------------------------- */
+    static async ensureInitialGraph(name = 'Novo Storyboard') {
+        if (!game.user.isGM) return null;
+        return LumennGraphStore.#enqueueWrite(async () => {
+            const data = foundry.utils.duplicate(
+                game.settings.get(MODULE_ID, LumennGraphStore.#GRAPHS_KEY)
+            );
+            if (Array.isArray(data?.graphs) && data.graphs.length > 0) return data.graphs[0];
+            const graph = {
+                id: `graph_${foundry.utils.randomID(16)}`,
+                name,
+                activeNodeId: null,
+                nodes: [],
+                edges: [],
+            };
+            const payload = {
+                schemaVersion: SCHEMA_VERSION,
+                ...(data && typeof data === 'object' ? data : {}),
+                graphs: [...(data?.graphs ?? []), graph],
+            };
+            await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, payload);
+            return graph;
+        });
+    }
     static async createGraph(name = 'Novo Storyboard') {
         if (!game.user.isGM) return null;
-        const data = foundry.utils.duplicate(
-            game.settings.get(MODULE_ID, LumennGraphStore.#GRAPHS_KEY)
-        );
-        const graph = {
-            id: `graph_${foundry.utils.randomID(16)}`,
-            name,
-            activeNodeId: null,
-            nodes: [],
-            edges: [],
-        };
-        data.graphs.push(graph);
-        await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, data);
-        return graph;
+        return LumennGraphStore.#enqueueWrite(async () => {
+            const data = foundry.utils.duplicate(
+                game.settings.get(MODULE_ID, LumennGraphStore.#GRAPHS_KEY)
+            );
+            const graph = {
+                id: `graph_${foundry.utils.randomID(16)}`,
+                name,
+                activeNodeId: null,
+                nodes: [],
+                edges: [],
+            };
+            data.graphs.push(graph);
+            await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, data);
+            return graph;
+        });
     }
     static async renameGraph(graphId, name) {
         if (!game.user.isGM) return false;
@@ -358,22 +464,30 @@ export class LumennGraphStore {
      */
     static async importGraphs(graphs) {
         if (!game.user.isGM || !Array.isArray(graphs) || !graphs.length) return null;
-        const data = foundry.utils.duplicate(
-            game.settings.get(MODULE_ID, LumennGraphStore.#GRAPHS_KEY)
-        );
-        const taken = new Set(data.graphs.map((candidate) => candidate.id));
-        const copies = [];
-        for (const graph of graphs) {
-            if (!graph?.id || taken.has(graph.id) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges))
-                return null;
-            taken.add(graph.id);
-            const copy = foundry.utils.duplicate(graph);
-            LumennGraphStore.#autoPorts(copy);
-            copies.push(copy);
-        }
-        data.graphs.push(...copies);
-        await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, data);
-        return copies;
+        return LumennGraphStore.#enqueueWrite(async () => {
+            const data = foundry.utils.duplicate(
+                game.settings.get(MODULE_ID, LumennGraphStore.#GRAPHS_KEY)
+            );
+            const taken = new Set(data.graphs.map((candidate) => candidate.id));
+            const copies = [];
+            for (const graph of graphs) {
+                if (!graph?.id || taken.has(graph.id) || !Array.isArray(graph.nodes) || !Array.isArray(graph.edges))
+                    return null;
+                taken.add(graph.id);
+                const copy = foundry.utils.duplicate(graph);
+                LumennGraphStore.#autoPorts(copy);
+                copies.push(copy);
+            }
+            const { graphs: redacted, privateNotes } = splitPrivateNotes(copies);
+            if (Object.keys(privateNotes).length) {
+                const currentNotes = LumennGraphStore.getPrivateNotes();
+                Object.assign(currentNotes, privateNotes);
+                await game.settings.set(MODULE_ID, LumennGraphStore.#GM_NOTES_KEY, currentNotes);
+            }
+            data.graphs.push(...redacted);
+            await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, data);
+            return redacted;
+        });
     }
     /** Trilha de execução (níveis de Hive abaixo da raiz), gravada no storyboard-pai. */
     static getLiveTrail(rootId) {
@@ -503,7 +617,23 @@ export class LumennGraphStore {
             this.#wouldCreateHiveCycle(data.graphs, graphId, patch.data.graphId, nodeId)
         )
             return null;
-        Object.assign(node, LumennGraphStore.#sanitizePatch(node, graph, patch));
+        const cleanPatch = LumennGraphStore.#sanitizePatch(node, graph, patch);
+        if (node.type === 'note' && cleanPatch?.data && (node.data?.privateStored || Object.prototype.hasOwnProperty.call(cleanPatch.data, 'body') || Object.prototype.hasOwnProperty.call(cleanPatch.data, 'title'))) {
+            const notes = LumennGraphStore.getPrivateNotes();
+            const prev = notes[node.id] ?? {};
+            notes[node.id] = {
+                title: String(cleanPatch.data.title ?? prev.title ?? node.data?.title ?? ''),
+                body: String(cleanPatch.data.body ?? prev.body ?? node.data?.body ?? ''),
+            };
+            await game.settings.set(MODULE_ID, LumennGraphStore.#GM_NOTES_KEY, notes);
+            cleanPatch.data = {
+                ...cleanPatch.data,
+                title: 'Nota GM',
+                body: '',
+                privateStored: true,
+            };
+        }
+        Object.assign(node, cleanPatch);
         await game.settings.set(MODULE_ID, LumennGraphStore.#GRAPHS_KEY, data);
         return node;
     }

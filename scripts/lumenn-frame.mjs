@@ -20,9 +20,14 @@ Hooks.once('init', () => {
     LumennGraphStore.registerSettings();
     game.modules.get(MODULE_ID).api = {
         openStoryboard() {
-            new LumennGraphApp().render({
+            const existing = [...(foundry.applications.instances?.values() ?? [])].find(
+                (a) => a instanceof LumennGraphApp
+            );
+            const app = existing ?? new LumennGraphApp();
+            app.render({
                 force: true,
             });
+            return app;
         },
         /** Usada pelas macros do compêndio "Lumenn Frame: Transições". */
         async applyTransition(presetId) {

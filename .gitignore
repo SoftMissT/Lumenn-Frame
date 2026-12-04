@@ -20,3 +20,6 @@ CLAUDE.md
 !/assets/stingers/
 !/assets/brand/
 !/assets/readme/
+/.obsidian
+/.pytest_cache
+/.goat-test

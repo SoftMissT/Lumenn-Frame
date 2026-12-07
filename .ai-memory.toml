@@ -1,0 +1,15 @@
+# Escopo no ai-memory: Lumenn-Frame.
+workspace = "fluctlight"
+project = "lumenn-frame"
+
+[briefing]
+inject_on_session_start = "true"
+briefing_budget = "6000"
+
+[capture]
+ignore_paths = [
+  ".git/**",
+  "node_modules/**",
+  "dist/**",
+  "target/**",
+]

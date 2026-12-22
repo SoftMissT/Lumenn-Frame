@@ -42,6 +42,27 @@ export function notesFor(graph, activeNodeId) {
     return { anchored, loose, all: [...anchored, ...loose] };
 }
 
+/**
+ * Notas ligadas a um nó que não é o ativo. Elas ficam fora da lista principal do Ao Vivo de
+ * propósito, mas sumir sem aviso parecia perda de nota: o painel mostra onde cada uma está.
+ */
+export function notesElsewhere(graph, activeNodeId, labelOf) {
+    const nodes = graph?.nodes ?? [];
+    const byId = new Map(nodes.map((node) => [node.id, node]));
+    return nodes.filter(isNote).flatMap((node) => {
+        const anchor = byId.get(node.data?.anchorNodeId);
+        if (!anchor || anchor.id === activeNodeId) return [];
+        return [
+            {
+                id: node.id,
+                title: String(node.data?.title ?? ''),
+                body: String(node.data?.body ?? ''),
+                nodeName: labelOf(anchor),
+            },
+        ];
+    });
+}
+
 /** Nós a que uma Nota pode ser ligada (tudo menos outras Notas). */
 export function anchorOptions(graph, labelOf) {
     return (graph?.nodes ?? [])

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { shouldRerenderForPath, notesFor, anchorOptions } from '../scripts/notes.mjs';
+import { shouldRerenderForPath, notesFor, notesElsewhere, anchorOptions } from '../scripts/notes.mjs';
 
 test('texto de Nota e anotações livres não redesenham o editor (foco do textarea)', () => {
     assert.equal(shouldRerenderForPath('data.body', 'note'), false);
@@ -45,4 +45,22 @@ test('anchorOptions exclui Notas e usa o rótulo informado', () => {
         { id: 'A', name: 'nó A' },
         { id: 'B', name: 'nó B' },
     ]);
+});
+
+test('notesElsewhere: toda nota aparece em exatamente uma das duas listas', () => {
+    const graph = {
+        nodes: [
+            scene('A'),
+            scene('B'),
+            note('n1', 'A'),
+            note('n2', 'B'),
+            note('n3', null),
+            note('n4', 'sumiu'),
+        ],
+    };
+    const away = notesElsewhere(graph, 'A', (n) => `nó ${n.id}`);
+    assert.deepEqual(away, [{ id: 'n2', title: 'n2', body: 'corpo n2', nodeName: 'nó B' }]);
+    const here = notesFor(graph, 'A').all.map((n) => n.id);
+    assert.deepEqual([...here, ...away.map((n) => n.id)].sort(), ['n1', 'n2', 'n3', 'n4']);
+    assert.deepEqual(notesElsewhere(null, 'A', String), []);
 });

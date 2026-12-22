@@ -3,6 +3,8 @@ import { LumennTransitionController } from './transition-controller.mjs';
 import { LumennCompat } from './foundry-compat.mjs';
 import { LumennSettings } from './settings.mjs';
 import { fitEdgeLabel, formatEdgeLabel, labelRoom } from './edge-label.mjs';
+import { normalizeEdgeColor, parallelLanes, routeEdgeCurve } from './edge-routing.mjs';
+import { MAX_TRANSITION_MS } from './studio-model.mjs';
 import {
     clampGraphZoom,
     directionalRectAnchor,
@@ -58,7 +60,8 @@ import { canRemovePort, landingRoom } from './hive-ports.mjs';
 import { planExitLanding } from './hive-landing.mjs';
 import { effectiveAudioSources } from './audio-inherit.mjs';
 import { coverFor, graphNoun } from './hive-cover.mjs';
-import { anchorOptions, notesFor, shouldRerenderForPath } from './notes.mjs';
+import { anchorOptions, notesElsewhere, notesFor, shouldRerenderForPath } from './notes.mjs';
+import { FieldDrafts } from './field-drafts.mjs';
 import {
     createSelection,
     replace as selectOnly,
@@ -72,7 +75,17 @@ import { flowTwins, linkBetween, linkedFrom } from './links.mjs';
 import { planAutoLink } from './auto-link.mjs';
 import { hiveMap } from './hive-map.mjs';
 import { LumennStudioPanel } from './transition-studio.mjs';
-import { TITLE_FONTS } from './fonts.mjs';
+import { openSendPlayer } from './visit-ui.mjs';
+import {
+    edgePathReshapesInspector,
+    fieldSelector,
+    keepScroll,
+    readCaret,
+    redrawInPlace,
+    STORYBOARD_SCROLLERS,
+    writeCaret,
+} from './scroll-keeper.mjs';
+import { availableTitleFonts } from './fonts.mjs';
 import { importPackText } from './pack-import.mjs';
 /** Grupos do seletor de transição por intenção (ids que não existirem no Foundry somem sozinhos). */
 const TRANSITION_GROUPS = Object.freeze({
@@ -243,7 +256,6 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     #cameraFadeIn = false;
     #fitPending = false;
     #groupDragOverrides = null;
-    #libraryDockOpen = false;
     #camera = {
         panX: 0,
         panY: 0,
@@ -261,11 +273,26 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     #selection = createSelection();
     /** O último clique foi dentro do grafo: o render devolve o foco ao viewport. */
     #wantsFocus = false;
-    #noteTimers = new Map();
+    /** Texto digitado no Inspector e no painel de Notas: um rascunho por nó, gravado em fila. */
+    #drafts = new FieldDrafts({
+        write: (target, values) => this.#writeDraft(target, values),
+        onError: (error) => console.error('lumenn-frame | Falha ao gravar o texto digitado', error),
+    });
+    /** Campo em que o mestre digitava quando o render começou. */
+    #typing = null;
+    /** Painel de Notas do Ao Vivo e cartões de Nota: o render não pode desfazer o que o mestre abriu. */
+    #notesOpen = true;
+    #notesWide = false;
+    #notesAwayOpen = false;
+    /** Ordem dos contextos preparados: troca parcial atrasada não cobre um desenho mais novo. */
+    #contextSeq = 0;
+    #appliedSeq = 0;
     #connectState = null;
     #edgeFrame = null;
     #pendingEdgeNodes = new Map();
     #edgeGraphSnapshot = null;
+    // Faixa de cada ligação paralela (px), recalculada a cada #drawEdges; o arrasto reaproveita.
+    #edgeLanes = new Map();
     #expanded = false;
     #prevPosition = null;
     #transitioning = false;
@@ -310,6 +337,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     static PARTS = {
         main: {
             template: 'modules/lumenn-frame/templates/storyboard.hbs',
+            // O core guarda e devolve a rolagem destas caixas em todo render.
+            scrollable: STORYBOARD_SCROLLERS,
         },
     };
     constructor(options = {}) {
@@ -497,6 +526,17 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                   activeNodeId: level.activeNodeId,
               }
             : hydrated;
+    }
+    /**
+     * Nó com o texto real das Notas GM. `getNode` devolve o nó redigido (título "Nota GM", corpo vazio):
+     * montar um patch em cima dele grava esse vazio por cima do texto privado.
+     */
+    #nodeForWrite(graphId, nodeId) {
+        return (
+            LumennGraphStore.hydratePrivateNotes(LumennGraphStore.getGraph(graphId))?.nodes?.find(
+                (n) => n.id === nodeId
+            ) ?? null
+        );
     }
     #resetTrail() {
         this.#trail = [];
@@ -848,6 +888,9 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 : game.i18n.localize('LUMENN_FRAME.Workspace.Expand');
     }
     async _prepareContext() {
+        // Primeiro o que foi digitado: um contexto lido antes mostraria o texto antigo no campo.
+        await this.#drafts.flush();
+        const seq = ++this.#contextSeq;
         if (LumennCompat.isGM() && !LumennGraphStore.getAll().length) {
             await LumennGraphStore.ensureInitialGraph();
         }
@@ -1033,19 +1076,13 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                       back: LumennGraphStore.getGraph(this.#editStack.at(-1))?.name ?? '',
                   }
                 : null;
-        const library = LumennGraphStore.getHives()
-            .filter((h) => h.id !== activeGraph?.id)
-            .map((h) => ({
-                id: h.id,
-                name: h.name,
-                rooms: (h.nodes ?? []).filter((n) => n.type === 'scene').length,
-            }));
         const inspector = this.#buildInspector(activeGraph);
         // Painel de Notas do mestre no Ao Vivo: as do nó ativo primeiro, depois as soltas.
-        const notesPanel =
-            this.#mode === 'live' && LumennCompat.isGM()
-                ? notesFor(activeGraph, activeGraph?.activeNodeId).all
-                : [];
+        const notesLive = this.#mode === 'live' && LumennCompat.isGM();
+        const notesPanel = notesLive ? notesFor(activeGraph, activeGraph?.activeNodeId).all : [];
+        const notesAway = notesLive
+            ? notesElsewhere(activeGraph, activeGraph?.activeNodeId, (n) => this.#nodeLabel(n))
+            : [];
         const neural = this.#neuralView(activeGraph);
         let connectHint = null;
         if (this.#editable() && this.#connectState) {
@@ -1078,10 +1115,10 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             trail,
             editTrail,
             neural,
-            library,
             nodes,
             edgeCount: activeGraph?.edges?.length ?? 0,
             mode: this.#mode,
+            seq,
             tool: this.#tool,
             isGM: LumennCompat.isGM(),
             editable: this.#editable(),
@@ -1094,6 +1131,11 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             showEdgeLabels: LumennSettings.get('showTransitionLabels'),
             inspector,
             notesPanel,
+            notesAway,
+            notesVisible: notesPanel.length + notesAway.length > 0,
+            notesOpen: this.#notesOpen,
+            notesWide: this.#notesWide,
+            notesAwayOpen: this.#notesAwayOpen,
             navigableIds: [...navigable],
             label: {
                 editMode: L('LUMENN_FRAME.Toolbar.EditMode'),
@@ -1106,6 +1148,10 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 dropHint: L('LUMENN_FRAME.DropHint'),
                 select: L('LUMENN_FRAME.Tool.Select'),
                 notesPanel: L('LUMENN_FRAME.Notes.Panel'),
+                notesWiden: L('LUMENN_FRAME.Notes.Widen'),
+                notesNarrow: L('LUMENN_FRAME.Notes.Narrow'),
+                notesAway: L('LUMENN_FRAME.Notes.Away'),
+                noteExpand: L('LUMENN_FRAME.Notes.ExpandCard'),
                 noteAnchor: L('LUMENN_FRAME.Notes.Anchor'),
                 noteAnchorNone: L('LUMENN_FRAME.Notes.AnchorNone'),
                 noteWorldHint: L('LUMENN_FRAME.Notes.WorldHint'),
@@ -1246,6 +1292,11 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 flowEdge: L('LUMENN_FRAME.Inspector.FlowEdge'),
                 routeName: L('LUMENN_FRAME.Inspector.RouteName'),
                 routeNameHint: L('LUMENN_FRAME.Inspector.RouteNameHint'),
+                linkColors: L('LUMENN_FRAME.Inspector.LinkColors'),
+                linkColorsHint: L('LUMENN_FRAME.Inspector.LinkColorsHint'),
+                linkColor: L('LUMENN_FRAME.Inspector.LinkColor'),
+                linkColorHint: L('LUMENN_FRAME.Inspector.LinkColorHint'),
+                linkColorReset: L('LUMENN_FRAME.Inspector.LinkColorReset'),
                 routeCondition: L('LUMENN_FRAME.Inspector.RouteCondition'),
                 routeConditionHint: L('LUMENN_FRAME.Inspector.RouteConditionHint'),
                 routeBothWays: L('LUMENN_FRAME.Inspector.RouteBothWays'),
@@ -1312,6 +1363,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 neuralOutgoing: L('LUMENN_FRAME.Neural.Outgoing'),
                 trailGoto: L('LUMENN_FRAME.Neural.TrailGoto'),
                 visitable: L('LUMENN_FRAME.Inspector.Visitable'),
+                sendPlayer: L('LUMENN_FRAME.Visit.SendPlayer'),
                 visitableHint: L('LUMENN_FRAME.Inspector.VisitableHint'),
                 outgoing: L('LUMENN_FRAME.Inspector.Outgoing'),
                 incoming: L('LUMENN_FRAME.Inspector.Incoming'),
@@ -1357,6 +1409,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     /** O HUD aponta para este editor: fecha junto para não agir num app fechado. */
     _onClose(options) {
         super._onClose(options);
+        this.#drafts.flush();
         this.#unbindDocument();
         this.#destinationsHud?.close();
         this.#studio?.destroy();
@@ -1406,8 +1459,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 const ref = this.#studioRef;
                 const current = ref && LumennGraphStore.getEdge(ref.graphId, ref.edgeId);
                 if (!current) return;
+                // Sem render: o estúdio se redesenha sozinho e voltar ao grafo já renderiza.
                 await LumennGraphStore.updateEdge(ref.graphId, ref.edgeId, this.#mergeEdgePatch(current, patch));
-                this.render();
             },
             patchNode: async (nodeId, patch) => {
                 const ref = this.#studioRef;
@@ -1417,7 +1470,6 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                     ...patch,
                     data: { ...node.data, ...(patch.data ?? {}) },
                 });
-                this.render();
             },
             preloads: this.#preloads,
         });
@@ -1487,29 +1539,30 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             scope: ['scene', 'audio', 'both'].includes(edge.transition?.scope) ? edge.transition.scope : 'both',
             sceneColor: normalizeHexColor(scene.color, '#000000'),
             titleColor: normalizeHexColor(scene.title?.color, '#f4efe6'),
-            fonts: TITLE_FONTS,
+            fonts: availableTitleFonts(scene.title?.font),
             stingers: this.#stingerChips(scene.video?.src),
             groups: this.#transitionOptions(type),
             defaultMs,
             videoSrc: film === 'video' ? scene.video?.src || DEFAULT_STINGER : '',
         };
     }
+    /** O estúdio é movido para o DOM novo e zeraria a rolagem; anota antes da troca. */
+    _preSyncPartState(partId, newElement, priorElement, state) {
+        super._preSyncPartState(partId, newElement, priorElement, state);
+        const caret = readCaret(priorElement);
+        this.#typing = caret && { caret, selected: this.#selected.id };
+        this.#studio?.rememberScroll();
+    }
     async _onRender(context, options) {
         await super._onRender(context, options);
+        this.#appliedSeq = context.seq;
         this.#closeNodeMenu();
         this.#groupDragOverrides = null;
         this.#dragDrop.forEach((d) => d.bind(this.element));
         const root = this.element;
         this.#mountWorkspace(root);
-        // Dock da biblioteca: começa recolhido e lembra o estado entre renders.
-        const dock = root.querySelector('.lf-library-dock');
-        if (dock) {
-            dock.open = this.#libraryDockOpen;
-            dock.addEventListener('toggle', () => (this.#libraryDockOpen = dock.open));
-        }
-        root.querySelectorAll('[data-action]').forEach((el) =>
-            el.addEventListener('click', (e) => this.#action(e))
-        );
+        this.#restoreTyping(root);
+        this.#bindInspector(root);
         root.querySelectorAll('[data-group-toggle]').forEach((el) =>
             el.addEventListener('click', (e) => {
                 e.preventDefault();
@@ -1541,15 +1594,6 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (this.#lockedGroups.has(groupId)) this.#lockedGroups.delete(groupId);
                 else this.#lockedGroups.add(groupId);
                 this.render();
-            })
-        );
-        root.querySelectorAll('[data-hive-field]').forEach((el) =>
-            el.addEventListener('change', (e) => this.#hiveFieldChange(e))
-        );
-        root.querySelectorAll('[data-hive-drag]').forEach((el) =>
-            el.addEventListener('dragstart', (e) => {
-                e.dataTransfer.setData('application/x-lumenn-hive', el.dataset.hiveDrag);
-                e.dataTransfer.effectAllowed = 'copy';
             })
         );
         root.querySelectorAll('[data-tool]').forEach((el) =>
@@ -1585,10 +1629,6 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 if (el.scrollHeight > el.clientHeight) e.stopPropagation();
             })
         );
-        root.querySelectorAll('[data-insp]').forEach((el) =>
-            el.addEventListener('change', (e) => this.#inspectorChange(e))
-        );
-        // Chips de atalho: escolhem no select da transição e disparam o mesmo `change` (um caminho só para gravar).
         // Duplo clique numa ligação de fluxo abre o estúdio de transição.
         root.querySelector('.lf-edges')?.addEventListener('dblclick', (ev) => {
             const hit = ev.target.closest?.('.lf-edge-hit');
@@ -1601,34 +1641,6 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         root.querySelector('.lf-root')?.addEventListener('pointerdown', (ev) => {
             if (more?.classList.contains('is-open') && !more.contains(ev.target)) more.classList.remove('is-open');
         });
-        root.querySelectorAll('[data-tr-pick]').forEach((chip) =>
-            chip.addEventListener('click', () => {
-                const select = chip
-                    .closest('.lf-tr-scene')
-                    ?.querySelector('[data-insp="transition.scene.type"]');
-                if (!select || select.disabled) return;
-                select.value = chip.dataset.trPick;
-                select.dispatchEvent(new Event('change', { bubbles: true }));
-            })
-        );
-        // Stinger pronto: preenche o arquivo do campo indicado; o corte vazio cai na metade do vídeo.
-        root.querySelectorAll('[data-stinger-src]').forEach((chip) =>
-            chip.addEventListener('click', () => {
-                const input = root.querySelector(chip.dataset.stingerFor);
-                if (!input || input.disabled) return;
-                input.value = chip.dataset.stingerSrc;
-                input.dispatchEvent(new Event('change', { bubbles: true }));
-            })
-        );
-        root.querySelectorAll('[data-insp-input]').forEach((el) =>
-            el.addEventListener('input', (e) => this.#inspectorInput(e))
-        );
-        root.querySelectorAll('[data-insp-action]').forEach((el) =>
-            el.addEventListener('click', (e) => this.#inspectorAction(e))
-        );
-        root.querySelectorAll('[data-insp-swatch]').forEach((el) =>
-            el.addEventListener('click', (e) => this.#inspectorSwatch(e))
-        );
         this.#resizeWorld(root);
         this.#drawEdges(root);
         this.#applyCamera(root);
@@ -1652,13 +1664,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         root.querySelector('.lf-viewport')?.addEventListener('dblclick', (e) =>
             this.#viewportDblClick(e)
         );
-        root.querySelectorAll('[data-note-field]').forEach((el) =>
-            el.addEventListener('input', (e) => this.#noteFieldInput(e))
-        );
-        // Rolar o texto do painel de Notas não pode mover a câmera.
-        root.querySelector('.lf-notes-panel')?.addEventListener('wheel', (e) => e.stopPropagation(), {
-            passive: true,
-        });
+        this.#bindNotes(root);
         root.querySelectorAll('.lf-node').forEach((node) =>
             node.addEventListener('click', (e) => this.#nodeClick(e))
         );
@@ -1711,6 +1717,91 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             this._workspaceAuto = true;
             this.#toggleWorkspace(root);
         }
+    }
+    /**
+     * Ouvintes dos controles do Inspector. Separado do `_onRender` para religar só este pedaço
+     * quando `#refreshEdgeInspector` troca o conteúdo sem redesenhar o grafo.
+     */
+    #bindInspector(scope) {
+        scope.querySelectorAll('[data-action]').forEach((el) =>
+            el.addEventListener('click', (e) => this.#action(e))
+        );
+        scope.querySelectorAll('[data-hive-field]').forEach((el) =>
+            el.addEventListener('change', (e) => this.#hiveFieldChange(e))
+        );
+        scope.querySelectorAll('[data-hive-drag]').forEach((el) =>
+            el.addEventListener('dragstart', (e) => {
+                e.dataTransfer.setData('application/x-lumenn-hive', el.dataset.hiveDrag);
+                e.dataTransfer.effectAllowed = 'copy';
+            })
+        );
+        scope.querySelectorAll('[data-insp]').forEach((el) =>
+            el.addEventListener('change', (e) => this.#inspectorChange(e))
+        );
+        // Chips de atalho: escolhem no select da transição e disparam o mesmo `change` (um caminho só para gravar).
+        scope.querySelectorAll('[data-tr-pick]').forEach((chip) =>
+            chip.addEventListener('click', () => {
+                const select = chip
+                    .closest('.lf-tr-scene')
+                    ?.querySelector('[data-insp="transition.scene.type"]');
+                if (!select || select.disabled) return;
+                select.value = chip.dataset.trPick;
+                select.dispatchEvent(new Event('change', { bubbles: true }));
+            })
+        );
+        // Stinger pronto: preenche o arquivo do campo indicado; o corte vazio cai na metade do vídeo.
+        scope.querySelectorAll('[data-stinger-src]').forEach((chip) =>
+            chip.addEventListener('click', () => {
+                const input = scope.querySelector(chip.dataset.stingerFor);
+                if (!input || input.disabled) return;
+                input.value = chip.dataset.stingerSrc;
+                input.dispatchEvent(new Event('change', { bubbles: true }));
+            })
+        );
+        scope.querySelectorAll('[data-insp-input]').forEach((el) =>
+            el.addEventListener('input', (e) => this.#inspectorInput(e))
+        );
+        scope.querySelectorAll('[data-insp-action]').forEach((el) =>
+            el.addEventListener('click', (e) => this.#inspectorAction(e))
+        );
+        scope.querySelectorAll('[data-insp-swatch]').forEach((el) =>
+            el.addEventListener('click', (e) => this.#inspectorSwatch(e))
+        );
+    }
+    /**
+     * Redesenha só o Inspector da ligação selecionada. A caixa com rolagem é a mesma (só os filhos
+     * mudam), então não pisca, não sobe e o grafo não é tocado.
+     */
+    async #refreshEdgeInspector(edgeId, committed = null) {
+        const graphId = this.#graphId;
+        const context = await this._prepareContext();
+        const html = await foundry.applications.handlebars.renderTemplate(
+            this.constructor.PARTS.main.template,
+            context
+        );
+        // Chegou tarde: outra seleção, outro storyboard ou um desenho mais novo já na tela.
+        if (
+            !this.element ||
+            context.seq < this.#appliedSeq ||
+            graphId !== this.#graphId ||
+            this.#selected.kind !== 'edge' ||
+            this.#selected.id !== edgeId
+        )
+            return;
+        const holder = document.createElement('template');
+        holder.innerHTML = html;
+        const next = holder.content.querySelector('.lf-inspector');
+        if (!next) return;
+        this.#appliedSeq = context.seq;
+        redrawInPlace(
+            this.element,
+            '.lf-inspector',
+            (box) => {
+                box.replaceChildren(...next.childNodes);
+                this.#bindInspector(box);
+            },
+            { committed }
+        );
     }
     #bindNode(root, node) {
         if (!this.#editable()) return;
@@ -1970,7 +2061,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (this.#tool !== 'select' || this.#connectState?.armed) return;
         if (
             e.target.closest(
-                '.lf-node, [data-port], .lf-edge-hit, .lf-camera-bar, button, input, select, textarea'
+                '.lf-node, [data-port], .lf-edge-hit, .lf-camera-bar, .lf-notes-panel, button, input, select, textarea'
             )
         )
             return;
@@ -2119,7 +2210,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             e.target.closest('.lf-node') ||
             e.target.closest('[data-port]') ||
             e.target.closest('.lf-edge-hit') ||
-            e.target.closest('.lf-camera-bar')
+            e.target.closest('.lf-camera-bar') ||
+            e.target.closest('.lf-notes-panel')
         )
             return;
         if (this.#spaceDown) return;
@@ -2410,6 +2502,22 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                     y: 0,
                 },
             };
+        // Fluxo: lado de ancoragem pela posição relativa, alças perpendiculares e faixa própria
+        // para ligações paralelas (edge-routing.mjs). Áudio mantém o traçado antigo, abaixo.
+        if (edge.type === 'flow') {
+            const route = routeEdgeCurve(fromBounds, toBounds, {
+                lane: this.#edgeLanes.get(edge.id) ?? 0,
+            });
+            return {
+                d: route.d,
+                midX: route.midX,
+                midY: route.midY,
+                nx: route.nx,
+                ny: route.ny,
+                start: route.start,
+                end: route.end,
+            };
+        }
         const fromCenter = {
             x: fromBounds.x + fromBounds.width / 2,
             y: fromBounds.y + fromBounds.height / 2,
@@ -2475,6 +2583,15 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             .filter(Boolean);
         // Volta gravada em dobro (antes da 0.1.0): desenha só uma; o Inspector oferece unificar.
         const twins = flowTwins(graph?.edges);
+        // Faixas das ligações paralelas, na visão atual (grupos recolhidos fundem as pontas).
+        const laneInput = [];
+        for (const candidate of graph?.edges ?? []) {
+            if (candidate.type !== 'flow' || twins.has(candidate.id)) continue;
+            const laneIds = this.#effectiveEdgeIds(candidate, graph, collapsed, parents);
+            if (laneIds.from !== laneIds.to)
+                laneInput.push({ id: candidate.id, from: laneIds.from, to: laneIds.to });
+        }
+        this.#edgeLanes = parallelLanes(laneInput);
         for (const e of graph?.edges ?? []) {
             if (twins.has(e.id)) continue;
             const from = graph.nodes.find((node) => node.id === e.from);
@@ -2484,6 +2601,8 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             if (!LumennCompat.isGM() && (from.type === 'note' || to.type === 'note')) continue;
             const ids = this.#effectiveEdgeIds(e, graph, collapsed, parents);
             if (ids.from === ids.to) continue;
+            // Cor escolhida pelo usuário para esta ligação (edge.color); inválida vira o padrão.
+            const customColor = e.type === 'flow' ? normalizeEdgeColor(e.color) : null;
             const {
                 d,
                 midX,
@@ -2512,6 +2631,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             const selected = this.#selected.kind === 'edge' && this.#selected.id === e.id;
             if (e.type === 'flow') {
                 if (selected) path.style.stroke = '#ffffff';
+                else if (customColor) path.style.stroke = customColor;
                 else {
                     const gradient = document.createElementNS(
                         'http://www.w3.org/2000/svg',
@@ -2519,10 +2639,13 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                     );
                     const gradientId = `lf-flow-${e.id}`;
                     gradient.setAttribute('id', gradientId);
-                    gradient.setAttribute('x1', '0%');
-                    gradient.setAttribute('x2', '100%');
-                    gradient.setAttribute('y1', '0%');
-                    gradient.setAttribute('y2', '0%');
+                    // Coordenadas absolutas: uma curva reta na vertical ou na horizontal tem caixa
+                    // de largura/altura zero e sumiria com o gradiente em objectBoundingBox.
+                    gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
+                    gradient.setAttribute('x1', edgeStart.x);
+                    gradient.setAttribute('y1', edgeStart.y);
+                    gradient.setAttribute('x2', edgeEnd.x);
+                    gradient.setAttribute('y2', edgeEnd.y);
                     const start = document.createElementNS('http://www.w3.org/2000/svg', 'stop');
                     start.setAttribute('offset', '0%');
                     const fromActive =
@@ -2563,6 +2686,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 hotEdges++;
                 const pulse = path.cloneNode(false);
                 pulse.removeAttribute('style');
+                if (customColor) pulse.style.stroke = customColor;
                 pulse.removeAttribute('transform');
                 pulse.setAttribute('class', `lf-edge-pulse lf-edge-pulse-${e.type}`);
                 pulse.setAttribute('pointer-events', 'none');
@@ -2577,6 +2701,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 dock.setAttribute('cy', point.y);
                 dock.setAttribute('r', e.type === 'flow' ? 3.5 : 3);
                 dock.setAttribute('class', `lf-edge-dock lf-edge-dock-${e.type}`);
+                if (customColor) dock.style.fill = customColor;
                 dock.setAttribute('data-edge-id', e.id);
                 dock.setAttribute('data-edge-end', edgeEndName);
                 dock.setAttribute('vector-effect', 'non-scaling-stroke');
@@ -2654,6 +2779,14 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             const ids = this.#effectiveEdgeIds(edge, graph, collapsed, parents);
             if (ids.from === ids.to) continue;
             const geometry = this.#edgeGeometry(edge, graph, positionOverrides, collapsed, parents);
+            // O gradiente do fluxo usa coordenadas absolutas: acompanha a ponta arrastada.
+            const gradient = svg.querySelector(`linearGradient[id="lf-flow-${edge.id}"]`);
+            if (gradient) {
+                gradient.setAttribute('x1', geometry.start.x);
+                gradient.setAttribute('y1', geometry.start.y);
+                gradient.setAttribute('x2', geometry.end.x);
+                gradient.setAttribute('y2', geometry.end.y);
+            }
             const elements = svg.querySelectorAll(`[data-edge-id="${edge.id}"]`);
             for (const element of elements) {
                 if (element.tagName.toLowerCase() === 'text') {
@@ -3044,6 +3177,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             this.#mapOpen = !this.#mapOpen;
             return this.render();
         }
+        if (action === 'link-colors') return this.#openLinkColors();
         if (action === 'map-open') {
             // Ao Vivo: o mapa só mostra; entrar numa Hive daqui moveria a mesa.
             if (this.#mode !== 'edit') return;
@@ -3222,8 +3356,10 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         merged.transition.scene.color = normalizeHexColor(merged.transition.scene.color, '#000000');
         return merged;
     }
-    #inspectorChange(e) {
+    async #inspectorChange(e) {
         const path = e.currentTarget.dataset.insp;
+        // Lido já: depois do primeiro await o evento perde o currentTarget.
+        const committed = fieldSelector(e.currentTarget);
         if (!this.#canEditInspectorPath(path)) return;
         if (
             this.#mode === 'live' &&
@@ -3240,8 +3376,9 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             val = Number.isFinite(Number(val)) ? Number(val) : null;
         if (typeof val === 'number' && path.endsWith('cutAt'))
             val = Math.max(0, Math.min(6e4, val));
+        // A duração da transição de cena vai até 30 s; fades de áudio seguem em 10 s.
         if (typeof val === 'number' && /Duration|duration|fadeIn|fadeOut/.test(path))
-            val = Math.max(0, Math.min(1e4, val));
+            val = Math.max(0, Math.min(path.endsWith('scene.duration') ? MAX_TRANSITION_MS : 1e4, val));
         if (typeof val === 'number' && path.endsWith('volume')) val = Math.max(0, Math.min(1, val));
         const kind = this.#selected.kind;
         const id = this.#selected.id;
@@ -3249,6 +3386,9 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         if (path.endsWith('.color')) {
             val = normalizeHexColor(val, '#000000');
             e.currentTarget.value = val;
+        } else if (path === 'color' && kind === 'edge') {
+            // Cor da linha: só hex válido; vazio volta ao gradiente padrão (campo some do dado).
+            val = normalizeEdgeColor(val);
         }
         if (
             ['data.sceneNodeId', 'data.portId', 'data.graphId', 'exitPortId', 'data.anchorNodeId'].includes(
@@ -3258,42 +3398,45 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         )
             val = null;
         if (kind === 'node') {
-            const node = LumennGraphStore.getNode(this.#graphId, id);
+            const graphId = this.#graphId;
+            // O texto ainda não gravado entra antes: este patch leva o `data` inteiro do nó.
+            await this.#drafts.flush();
+            const node = this.#nodeForWrite(graphId, id);
+            if (!node) return;
             const patch = {};
             this.#setPath(patch, path, val); // Trocar o papel redefine o loop: música repete, SFX toca uma vez.
             if (path === 'data.audioRole' && node?.type === 'audio')
                 patch.data.loop = val !== 'sfx';
             if (path === 'data.graphId') {
                 patch.data.portId = null;
-                const reason = LumennGraphStore.retargetBlockReason(this.#graphId, id, val);
+                const reason = LumennGraphStore.retargetBlockReason(graphId, id, val);
                 if (val && reason) {
                     this.#warnBlock(reason);
-                    return this.render();
+                    this.render();
+                    return;
                 }
             }
-            LumennGraphStore.updateNode(this.#graphId, id, {
+            await LumennGraphStore.updateNode(graphId, id, {
                 ...patch,
                 data: {
                     ...node.data,
                     ...(patch.data ?? {}),
                 },
-            }).then(() => this.render());
+            });
+            this.render();
         } else if (kind === 'edge') {
             const edge = LumennGraphStore.getEdge(this.#graphId, id);
             const patch = {};
             this.#setPath(patch, path, val);
             LumennGraphStore.updateEdge(this.#graphId, id, this.#mergeEdgePatch(edge, patch)).then(
                 () => {
+                    if (!this.element) return;
+                    // Só as linhas e o rótulo mudam no grafo; render inteiro piscava e subia a rolagem.
+                    this.#drawEdges(this.element);
                     // Trocar o tipo muda os campos do Inspector (ex.: arquivo do stinger de vídeo).
-                    if (path === 'transition.scene.type' || path.endsWith('.video.src'))
-                        return this.render();
-                    const graph = this.#graph();
-                    const edge = graph?.edges?.find((candidate) => candidate.id === id);
-                    if (!edge) return;
-                    const label = this.element.querySelector(
-                        `.lf-edge-label[data-edge-id="${id}"]`
-                    );
-                    if (label) label.textContent = this.#edgeLabelText(edge) ?? '';
+                    // A cor liga/desliga o botão "Padrão": refaz só o Inspector, sem render completo.
+                    if (edgePathReshapesInspector(path) || path === 'color')
+                        return this.#refreshEdgeInspector(id, committed);
                 }
             );
         }
@@ -3312,32 +3455,226 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     }
     /** Painel de Notas do Ao Vivo (só GM): grava com debounce, sem render, sem perder o foco. */
     #noteFieldInput(e) {
-        const el = e.currentTarget;
-        const id = el.dataset.noteId;
-        const path = el.dataset.noteField;
+        const { noteId: id, noteField: path } = e.currentTarget.dataset;
         if (!LumennCompat.isGM() || !id || !['data.title', 'data.body'].includes(path)) return;
-        const key = `${id}:${path}`;
-        clearTimeout(this.#noteTimers.get(key));
-        const value = el.value;
-        this.#noteTimers.set(
-            key,
-            setTimeout(async () => {
-                this.#noteTimers.delete(key);
-                const node = LumennGraphStore.getNode(this.#graphId, id);
-                if (node?.type !== 'note') return;
-                const field = path.split('.')[1];
-                await LumennGraphStore.updateNode(this.#graphId, id, {
-                    data: { ...node.data, [field]: value },
-                });
-                this.#patchNodeCard(id, path, value);
-            }, 400)
+        this.#drafts.put({ graphId: this.#graphId, kind: 'node', id }, path, e.currentTarget.value);
+    }
+    /** Liga o painel de Notas do Ao Vivo e os cartões de Nota do grafo. */
+    #bindNotes(root) {
+        root.querySelectorAll('[data-note-field]').forEach((el) =>
+            el.addEventListener('input', (e) => this.#noteFieldInput(e))
         );
+        const panel = root.querySelector('.lf-notes-panel');
+        // Rolar o texto do painel de Notas não pode mover a câmera.
+        panel?.addEventListener('wheel', (e) => e.stopPropagation(), { passive: true });
+        panel?.addEventListener('toggle', () => {
+            this.#notesOpen = panel.open;
+            this.#growNotes(root);
+        });
+        const away = panel?.querySelector('.lf-notes-away');
+        away?.addEventListener('toggle', () => {
+            this.#notesAwayOpen = away.open;
+            this.#growNotes(root);
+        });
+        const widen = panel?.querySelector('[data-notes-widen]');
+        widen?.addEventListener('click', () => {
+            this.#notesWide = !this.#notesWide;
+            panel.classList.toggle('is-wide', this.#notesWide);
+            widen.setAttribute('aria-pressed', String(this.#notesWide));
+            this.#growNotes(root);
+        });
+        root.querySelectorAll('textarea.lf-note-text').forEach((el) =>
+            el.addEventListener('input', () => this.#growNotes(root, [el]))
+        );
+        this.#growNotes(root);
+        root.querySelectorAll('[data-note-expand]').forEach((button) => {
+            const id = button.dataset.noteExpand;
+            const card = button.closest('.lf-node');
+            // A nota inteira abre numa janela própria: o cartão no grafo continua pequeno.
+            button.addEventListener('click', (e) => {
+                e.stopPropagation();
+                this.#openNoteModal(id);
+            });
+            // Texto com rolagem própria dentro do cartão: a roda lê a nota em vez de dar zoom.
+            card.querySelector('.lf-node-body')?.addEventListener(
+                'wheel',
+                (e) => {
+                    const { scrollHeight, clientHeight } = e.currentTarget;
+                    if (!e.ctrlKey && scrollHeight > clientHeight + 1) e.stopPropagation();
+                },
+                { passive: true }
+            );
+        });
+    }
+    /** Janela com todas as ligações do storyboard e a cor de cada uma (marca "usar cor" + seletor). */
+    async #openLinkColors() {
+        const DialogV2 = foundry.applications?.api?.DialogV2;
+        if (!DialogV2 || !this.#editable()) return;
+        const L = (key) => game.i18n.localize(key);
+        const esc = foundry.utils.escapeHTML;
+        const graphId = this.#graphId;
+        const graph = this.#graph();
+        const twins = flowTwins(graph?.edges);
+        const edges = (graph?.edges ?? []).filter((edge) => edge.type === 'flow' && !twins.has(edge.id));
+        const nameOf = (id) => {
+            const node = graph.nodes.find((n) => n.id === id);
+            return node ? this.#nodeLabel(node) : id;
+        };
+        const rows = edges
+            .map((edge) => {
+                const own = normalizeEdgeColor(edge.color);
+                return `<li class="lf-link-colors-row">
+                    <span class="lf-link-colors-name">${esc(nameOf(edge.from))} <i class="fa-solid fa-arrow-right" aria-hidden="true"></i> ${esc(nameOf(edge.to))}${edge.label ? ` <small>${esc(edge.label)}</small>` : ''}</span>
+                    <label class="lf-link-colors-use"><input type="checkbox" name="use_${esc(edge.id)}"${own ? ' checked' : ''}> ${esc(L('LUMENN_FRAME.Inspector.LinkColorUse'))}</label>
+                    <input type="color" name="color_${esc(edge.id)}" value="${own ?? '#00d4f5'}" aria-label="${esc(L('LUMENN_FRAME.Inspector.LinkColor'))}">
+                </li>`;
+            })
+            .join('');
+        const content = edges.length
+            ? `<ul class="lf-link-colors">${rows}</ul>`
+            : `<p class="lf-link-colors-empty">${esc(L('LUMENN_FRAME.Inspector.LinkColorsEmpty'))}</p>`;
+        const picked = await DialogV2.wait({
+            window: {
+                title: L('LUMENN_FRAME.Inspector.LinkColors'),
+                icon: 'fa-solid fa-palette',
+                resizable: true,
+            },
+            classes: ['lf-link-colors-dialog'],
+            position: { width: 560 },
+            content,
+            rejectClose: false,
+            buttons: [
+                ...(edges.length
+                    ? [
+                          {
+                              action: 'save',
+                              label: L('LUMENN_FRAME.Notes.ModalSave'),
+                              icon: 'fa-solid fa-check',
+                              default: true,
+                              // Cor só vale com "usar cor" marcado; desmarcado volta ao gradiente padrão.
+                              callback: (_event, button) =>
+                                  new Map(
+                                      edges.map((edge) => [
+                                          edge.id,
+                                          button.form.elements[`use_${edge.id}`].checked
+                                              ? normalizeEdgeColor(
+                                                    button.form.elements[`color_${edge.id}`].value
+                                                )
+                                              : null,
+                                      ])
+                                  ),
+                          },
+                      ]
+                    : []),
+                {
+                    action: 'close',
+                    label: L('LUMENN_FRAME.Notes.ModalClose'),
+                    icon: 'fa-solid fa-xmark',
+                    default: !edges.length,
+                },
+            ],
+        });
+        if (!(picked instanceof Map)) return;
+        for (const [edgeId, color] of picked) {
+            const current = LumennGraphStore.getEdge(graphId, edgeId);
+            if (!current || (normalizeEdgeColor(current.color) ?? null) === color) continue;
+            await LumennGraphStore.updateEdge(graphId, edgeId, { color });
+        }
+        if (this.rendered && this.#graphId === graphId) this.render();
+    }
+    /** Nota inteira numa janela (pop-up): o GM lê e edita; quem não pode editar só lê. */
+    async #openNoteModal(nodeId) {
+        const DialogV2 = foundry.applications?.api?.DialogV2;
+        if (!DialogV2) return;
+        const L = (key) => game.i18n.localize(key);
+        // O texto digitado no painel e ainda não gravado entra antes de abrir.
+        await this.#drafts.flush();
+        const graphId = this.#graphId;
+        // `getNode` devolve o nó redigido (título "Nota GM", corpo vazio): o texto real é privado do GM.
+        const node = this.#nodeForWrite(graphId, nodeId);
+        if (!node) return;
+        const editable = this.#editable();
+        const esc = foundry.utils.escapeHTML;
+        const title = node.data?.title ?? '';
+        const body = node.data?.body ?? '';
+        const content = editable
+            ? `<div class="lf-note-modal">
+                <label>${esc(L('LUMENN_FRAME.Inspector.Title'))}<input type="text" name="title" value="${esc(title)}"></label>
+                <label>${esc(L('LUMENN_FRAME.Inspector.Body'))}<textarea name="body" rows="16">${esc(body)}</textarea></label>
+            </div>`
+            : `<div class="lf-note-modal is-readonly"><div class="lf-note-modal-body">${esc(body)}</div></div>`;
+        const result = await DialogV2.wait({
+            window: {
+                title: title || L('LUMENN_FRAME.Notes.Panel'),
+                icon: 'fa-solid fa-note-sticky',
+                resizable: true,
+            },
+            classes: ['lf-note-dialog'],
+            position: { width: 680 },
+            content,
+            rejectClose: false,
+            buttons: [
+                ...(editable
+                    ? [
+                          {
+                              action: 'save',
+                              label: L('LUMENN_FRAME.Notes.ModalSave'),
+                              icon: 'fa-solid fa-check',
+                              default: true,
+                              callback: (_event, button) => ({
+                                  title: button.form.elements.title.value,
+                                  body: button.form.elements.body.value,
+                              }),
+                          },
+                      ]
+                    : []),
+                {
+                    action: 'close',
+                    label: L('LUMENN_FRAME.Notes.ModalClose'),
+                    icon: 'fa-solid fa-xmark',
+                    default: !editable,
+                },
+            ],
+        });
+        if (!result || typeof result !== 'object') return;
+        if (result.title === title && result.body === body) return;
+        await LumennGraphStore.updateNode(graphId, nodeId, {
+            data: { ...node.data, title: result.title, body: result.body },
+        });
+        if (this.rendered && this.#graphId === graphId) this.render();
+    }
+    /** Campo da Nota do tamanho do texto, para navegador sem `field-sizing: content`. */
+    #growNotes(root, fields = root.querySelectorAll('textarea.lf-note-text')) {
+        if (globalThis.CSS?.supports?.('field-sizing', 'content')) return;
+        keepScroll(root, STORYBOARD_SCROLLERS, () => {
+            for (const field of fields) {
+                field.style.height = 'auto';
+                if (field.scrollHeight) field.style.height = `${field.scrollHeight + 2}px`;
+            }
+        });
+    }
+    /** Render no meio da digitação: devolve o texto ainda não gravado, o foco e o cursor. */
+    #restoreTyping(root) {
+        const { kind, id } = this.#selected;
+        const restore = (el, target, path) => {
+            const draft = this.#drafts.get({ graphId: this.#graphId, ...target }, path);
+            if (draft !== undefined) el.value = draft;
+        };
+        root.querySelectorAll('[data-note-field]').forEach((el) =>
+            restore(el, { kind: 'node', id: el.dataset.noteId }, el.dataset.noteField)
+        );
+        root.querySelectorAll('[data-insp-input]').forEach((el) =>
+            restore(el, { kind, id }, el.dataset.inspInput)
+        );
+        const typing = this.#typing;
+        this.#typing = null;
+        if (typing && !this.#wantsFocus && typing.selected === id) writeCaret(root, typing.caret);
     }
     #viewportDblClick(e) {
         if (!this.#editable() || this.#tool !== 'select' || this.#spaceDown) return;
         if (
             e.target.closest(
-                '.lf-node, [data-port], .lf-edge-hit, .lf-camera-bar, .lf-map, button, input, select, textarea'
+                '.lf-node, [data-port], .lf-edge-hit, .lf-camera-bar, .lf-notes-panel, .lf-map, button, input, select, textarea'
             )
         )
             return;
@@ -3345,40 +3682,37 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
         this.#createNodeAt('note', point);
     }
     #inspectorInput(e) {
-        clearTimeout(this._inspTimer);
         const path = e.currentTarget.dataset.inspInput;
-        const val = e.currentTarget.value;
-        const kind = this.#selected.kind;
-        const id = this.#selected.id;
-        this._inspTimer = setTimeout(() => {
-            if (!path || !kind || !id || !this.#canEditInspectorPath(path)) return;
-            if (this.#mode === 'live' && !path.startsWith('transition.audio.')) return;
-            if (kind === 'node') {
-                const node = LumennGraphStore.getNode(this.#graphId, id);
-                const patch = {};
-                this.#setPath(patch, path, val);
-                LumennGraphStore.updateNode(this.#graphId, id, {
-                    ...patch,
-                    data: {
-                        ...node.data,
-                        ...(patch.data ?? {}),
-                    },
-                }).then(() => {
-                    // Redesenhar tudo recria o campo e o mestre perde o cursor no meio da frase.
-                    if (shouldRerenderForPath(path, node.type)) return this.render();
-                    this.#patchNodeCard(id, path, val);
-                });
-            } else if (kind === 'edge') {
-                const edge = LumennGraphStore.getEdge(this.#graphId, id);
-                const patch = {};
-                this.#setPath(patch, path, val);
-                LumennGraphStore.updateEdge(
-                    this.#graphId,
-                    id,
-                    this.#mergeEdgePatch(edge, patch)
-                ).then(() => this.render());
-            }
-        }, 300);
+        const { kind, id } = this.#selected;
+        if (!path || !kind || !id || !this.#canEditInspectorPath(path)) return;
+        if (this.#mode === 'live' && !path.startsWith('transition.audio.')) return;
+        this.#drafts.put({ graphId: this.#graphId, kind, id }, path, e.currentTarget.value);
+    }
+    /** Grava de uma vez os campos digitados em um nó ou ligação (chamado em fila por `#drafts`). */
+    async #writeDraft({ graphId, kind, id }, values) {
+        const patch = {};
+        for (const [path, value] of values) this.#setPath(patch, path, value);
+        if (kind === 'edge') {
+            const edge = LumennGraphStore.getEdge(graphId, id);
+            if (!edge) return;
+            await LumennGraphStore.updateEdge(graphId, id, this.#mergeEdgePatch(edge, patch));
+            if (this.rendered) this.render();
+            return;
+        }
+        const node = this.#nodeForWrite(graphId, id);
+        if (!node) return;
+        await LumennGraphStore.updateNode(graphId, id, {
+            ...patch,
+            data: { ...node.data, ...(patch.data ?? {}) },
+        });
+        if (!this.rendered || this.#graphId !== graphId) return;
+        // Redesenhar tudo recria o campo; texto de Nota só atualiza o cartão no lugar.
+        // Sem `await`: o render espera esta mesma fila em `_prepareContext`.
+        if ([...values.keys()].some((path) => shouldRerenderForPath(path, node.type))) {
+            this.render();
+            return;
+        }
+        for (const [path, value] of values) this.#patchNodeCard(id, path, value);
     }
     async #inspectorAction(e) {
         const action = e.currentTarget.dataset.inspAction;
@@ -3393,13 +3727,26 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             this.render();
             return;
         }
+        // Vale também no Ao Vivo: move um jogador, não edita o Storyboard.
+        if (action === 'send-player')
+            return openSendPlayer(
+                LumennGraphStore.getNode(this.#graphId, this.#selected.id)?.data?.sceneId
+            );
         if (!this.#editable()) return;
+        if (action === 'reset-link-color') {
+            const edgeId = this.#selected.kind === 'edge' ? this.#selected.id : null;
+            if (!edgeId) return;
+            await LumennGraphStore.updateEdge(this.#graphId, edgeId, { color: null });
+            this.#drawEdges(root);
+            return this.#refreshEdgeInspector(edgeId);
+        }
         if (action === 'focus-node') {
             const nodeId = e.currentTarget.dataset.inspNode;
             this.#focusNode(nodeId);
         } else if (action === 'pick-video') {
             // FilePicker do Foundry (v13+: foundry.applications.apps.FilePicker); escreve no campo e dispara change.
-            const input = root.querySelector(e.currentTarget.dataset.pickFor);
+            const pickFor = e.currentTarget.dataset.pickFor;
+            const input = root.querySelector(pickFor);
             const Picker =
                 foundry.applications?.apps?.FilePicker?.implementation ?? globalThis.FilePicker;
             if (!input || !Picker) return;
@@ -3407,8 +3754,11 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 type: 'video',
                 current: input.value || '',
                 callback: (path) => {
-                    input.value = path;
-                    input.dispatchEvent(
+                    // O Inspector pode ter sido redesenhado com o seletor aberto: usa o campo atual.
+                    const field = this.element?.querySelector(pickFor);
+                    if (!field) return;
+                    field.value = path;
+                    field.dispatchEvent(
                         new Event('change', {
                             bubbles: true,
                         })
@@ -4383,6 +4733,12 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                 label: L('LUMENN_FRAME.Neural.ConfigureTransition'),
             },
         ];
+        if (node.type === 'scene' && game.scenes.has(node.data?.sceneId))
+            items.push({
+                action: 'send-player',
+                icon: 'fa-person-walking-arrow-right',
+                label: L('LUMENN_FRAME.Visit.SendPlayer'),
+            });
         if (rootId === this.#graphId) {
             items.push({
                 action: 'intro',
@@ -4465,6 +4821,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
     async #nodeMenuAction(action, node) {
         if (action === 'enter') return this.#jumpTo(this.#graphId, node.id, { enter: true });
         if (action === 'transition') return this.#configureNodeTransition(node);
+        if (action === 'send-player') return openSendPlayer(node.data?.sceneId);
         if (action === 'intro' || action === 'output') {
             const L = (k) => game.i18n.localize(k);
             if (LumennGraphStore.rootGraphId(this.#graphId) !== this.#graphId)
@@ -5104,7 +5461,9 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
             const msOf = (el) => Math.round(Number(el?.value) * (el?.dataset.unit === 's' ? 1000 : 1));
             const num = (name, fallback) => {
                 const value = msOf(field(name));
-                return Number.isFinite(value) ? Math.max(0, Math.min(1e4, value)) : fallback;
+                return Number.isFinite(value)
+                    ? Math.max(0, Math.min(name.endsWith('.duration') ? MAX_TRANSITION_MS : 1e4, value))
+                    : fallback;
             }; // Entrada (transition) e saída (exit) têm os mesmos campos: tipo, duração, música e legenda.
             const build = (kind, defaults, current) => {
                 const music = field(`${kind}.music`)?.value;
@@ -5625,6 +5984,9 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                     kind: 'edge',
                     edge,
                     sceneColor: normalizeHexColor(edge.transition?.scene?.color, '#000000'),
+                    // Cor da linha no grafo (edge.color, opcional): sem ela vale o gradiente padrão.
+                    linkColor: normalizeEdgeColor(edge.color) ?? '#00d4f5',
+                    hasLinkColor: !!normalizeEdgeColor(edge.color),
                     edgeType: edge.type,
                     exitPorts: exitPorts.map((port) => ({
                         id: port.id,
@@ -5659,7 +6021,7 @@ export class LumennGraphApp extends HandlebarsApplicationMixin(ApplicationV2) {
                     // Título do filme (cutscene e afins): texto, subtítulo, fonte, cor e tamanho.
                     title: edge.transition?.scene?.title ?? {},
                     titleColor: normalizeHexColor(edge.transition?.scene?.title?.color, '#f4efe6'),
-                    titleFonts: TITLE_FONTS.map((font) => ({
+                    titleFonts: availableTitleFonts(edge.transition?.scene?.title?.font).map((font) => ({
                         id: font,
                         selected: font === edge.transition?.scene?.title?.font,
                     })),

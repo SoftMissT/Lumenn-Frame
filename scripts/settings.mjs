@@ -31,7 +31,7 @@ export class LumennSettings {
             type: Number,
             range: {
                 min: 100,
-                max: 1e4,
+                max: 3e4,
                 step: 100,
             },
             default: 1e3,

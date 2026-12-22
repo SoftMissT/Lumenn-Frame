@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { sendablePlayers, validateVisitSend } from '../scripts/visit-requests.mjs';
 import {
     createVisitQueue,
     nextVisitState,
@@ -105,4 +106,43 @@ test('fila: setTtl vale para pedidos novos e ignora valor inválido', () => {
     queue.add({ id: 'r2', userId: 'p2', sceneId: 's1' });
     clock = 50;
     assert.deepEqual(queue.expireDue().map((r) => r.id), ['r2']);
+});
+
+test('validateVisitSend: só uma ordem do mestre, para este jogador, para cena que existe', () => {
+    const send = (over = {}) =>
+        validateVisitSend({
+            payload: { type: 'visit:send', targetUserId: 'ana', sceneId: 'cripta' },
+            senderIsGM: true,
+            currentUserId: 'ana',
+            sceneExists: (id) => id === 'cripta',
+            ...over,
+        });
+    assert.deepEqual(send(), { ok: true });
+    // Um jogador não move outro, mesmo que o payload diga que é mestre.
+    const forged = { targetUserId: 'ana', sceneId: 'cripta', senderIsGM: true };
+    assert.equal(send({ senderIsGM: false, payload: forged }).reason, 'not-gm');
+    assert.equal(send({ senderIsGM: undefined }).reason, 'not-gm');
+    // A mensagem chegou ao cliente errado: Bia não sai do lugar.
+    assert.equal(send({ currentUserId: 'bia' }).reason, 'not-me');
+    assert.equal(send({ payload: { targetUserId: 'ana', sceneId: 'apagada' } }).reason, 'no-scene');
+    for (const payload of [null, {}, { sceneId: 'cripta' }, { targetUserId: 'ana', sceneId: '' }])
+        assert.equal(send({ payload }).reason, 'malformed');
+    assert.equal(
+        send({ payload: { targetUserId: ['ana', 'bia'], sceneId: 'cripta' } }).reason,
+        'malformed'
+    );
+});
+
+test('sendablePlayers: só jogadores conectados, em ordem, com a cena que olham', () => {
+    const users = [
+        { id: 'gm', name: 'Mestre', active: true, isGM: true },
+        { id: 'c', name: 'caio', active: true, isGM: false, viewedScene: 's1' },
+        { id: 'a', name: 'Ana', active: true, isGM: false, viewedScene: null },
+        { id: 'b', name: 'Bia', active: false, isGM: false },
+    ];
+    assert.deepEqual(sendablePlayers(users, { sceneName: (id) => ({ s1: 'Porto' })[id] }), [
+        { id: 'a', name: 'Ana', viewing: null },
+        { id: 'c', name: 'caio', viewing: 'Porto' },
+    ]);
+    assert.deepEqual(sendablePlayers(undefined), []);
 });

@@ -50,6 +50,31 @@ export function visitableDestinations(graphs, { sceneName = () => null } = {}) {
     );
 }
 /**
+ * Valida, no cliente do jogador, a ordem do mestre de ir a uma cena. `senderIsGM` sai do id que
+ * o servidor informa, nunca do payload; `recipients` do socket também não basta como prova.
+ * @returns {{ok: true} | {ok: false, reason: 'malformed'|'not-gm'|'not-me'|'no-scene'}}
+ */
+export function validateVisitSend({ payload, senderIsGM, currentUserId, sceneExists }) {
+    const { sceneId, targetUserId } = payload ?? {};
+    if (typeof sceneId !== 'string' || !sceneId || typeof targetUserId !== 'string')
+        return { ok: false, reason: 'malformed' };
+    if (senderIsGM !== true) return { ok: false, reason: 'not-gm' };
+    if (!currentUserId || targetUserId !== currentUserId) return { ok: false, reason: 'not-me' };
+    if (!sceneExists?.(sceneId)) return { ok: false, reason: 'no-scene' };
+    return { ok: true };
+}
+/** Quem o mestre pode enviar: jogadores conectados, em ordem alfabética, e a cena que olham agora. */
+export function sendablePlayers(users, { sceneName = () => null } = {}) {
+    return [...(users ?? [])]
+        .filter((user) => user?.active && !user.isGM)
+        .map((user) => ({
+            id: user.id,
+            name: user.name,
+            viewing: (user.viewedScene && sceneName(user.viewedScene)) || null,
+        }))
+        .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }));
+}
+/**
  * Valida um pedido recebido pelo GM. `senderId` vem do servidor, não do payload.
  * @returns {{ok: true} | {ok: false, reason: 'malformed'|'spoofed'|'gm-sender'|'forbidden'|'already-here'}}
  */

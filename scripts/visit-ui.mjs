@@ -2,7 +2,9 @@ import { LumennGraphStore } from './graph-store.mjs';
 import { LumennCompat } from './foundry-compat.mjs';
 import {
     createVisitQueue,
+    sendablePlayers,
     validateVisitRequest,
+    validateVisitSend,
     visitableDestinations,
     VISIT_TTL_MS,
 } from './visit-requests.mjs';
@@ -20,6 +22,8 @@ const visits = {
     /** Visita real em curso neste cliente: { sceneId, restore, bar }. */
     real: null,
     queueWindow: null,
+    /** Janela do mestre para enviar um jogador a uma cena. */
+    sendWindow: null,
     timer: null,
     playerTimer: null,
 };
@@ -113,6 +117,89 @@ export class LumennVisitQueueWindow extends ApplicationV2() {
                 resolveAsGM(row.dataset.request, 'decline');
         });
     }
+}
+
+/** Mestre escolhe qual jogador vai para a cena. Uma linha por jogador conectado. */
+export class LumennSendPlayerWindow extends ApplicationV2() {
+    static DEFAULT_OPTIONS = {
+        id: 'lumenn-send-player',
+        classes: ['lumenn-frame', 'lf-visit-dialog', 'lf-visit-queue', 'lf-send-player'],
+        window: {
+            icon: 'fa-solid fa-person-walking-arrow-right',
+        },
+        position: {
+            width: 400,
+            height: 'auto',
+        },
+    };
+    constructor(sceneId, options = {}) {
+        super(options);
+        this.sceneId = sceneId;
+    }
+    get title() {
+        return F('LUMENN_FRAME.Visit.SendTitle', {
+            scene: game.scenes.get(this.sceneId)?.name ?? '',
+        });
+    }
+    async _renderHTML() {
+        const root = document.createElement('div');
+        root.className = 'lf-visit';
+        const players = sendablePlayers(game.users, {
+            sceneName: (id) => game.scenes.get(id)?.name ?? null,
+        });
+        const rows = players.map(
+            (player) => `<li data-user="${esc(player.id)}">
+                <span class="lf-visit-who"><b>${esc(player.name)}</b>${
+                    player.viewing
+                        ? `<span>${esc(F('LUMENN_FRAME.Visit.SendViewing', { scene: player.viewing }))}</span>`
+                        : ''
+                }</span>
+                <span class="lf-visit-actions">
+                    <button type="button" class="lf-visit-approve" data-send><i class="fa-solid fa-person-walking-arrow-right" aria-hidden="true"></i><span>${esc(L('LUMENN_FRAME.Visit.SendAction'))}</span></button>
+                </span></li>`
+        );
+        root.innerHTML = rows.length
+            ? `<p class="lf-visit-hint">${esc(L('LUMENN_FRAME.Visit.SendHint'))}</p><ul class="lf-visit-list">${rows.join('')}</ul>`
+            : `<p class="lf-visit-empty">${esc(L('LUMENN_FRAME.Visit.SendNobody'))}</p>`;
+        return root;
+    }
+    _replaceHTML(result, content) {
+        content.replaceChildren(result);
+    }
+    async _onRender(context, options) {
+        await super._onRender(context, options);
+        this.element.querySelector('.lf-visit-list')?.addEventListener('click', (event) => {
+            const row = event.target.closest('[data-send]')?.closest('li[data-user]');
+            if (row && sendPlayerTo(row.dataset.user, this.sceneId)) this.close();
+        });
+    }
+}
+/** Abre a escolha de jogador para uma cena. Só o mestre. */
+export function openSendPlayer(sceneId) {
+    if (!LumennCompat.isGM() || !game.scenes.has(sceneId)) return;
+    visits.sendWindow?.close();
+    visits.sendWindow = new LumennSendPlayerWindow(sceneId);
+    visits.sendWindow.render({ force: true });
+}
+/** Leva UM jogador à cena; a mesa e os outros ficam onde estão. */
+export function sendPlayerTo(userId, sceneId) {
+    if (!LumennCompat.isGM()) return false;
+    const user = game.users.get(userId);
+    const scene = game.scenes.get(sceneId);
+    if (!user || user.isGM || !scene) return false;
+    if (!user.active) {
+        ui.notifications.warn(F('LUMENN_FRAME.Visit.SendOffline', { user: user.name }));
+        visits.sendWindow?.render();
+        return false;
+    }
+    LumennCompat.socketEmit(
+        { type: 'visit:send', targetUserId: user.id, sceneId: scene.id },
+        { recipients: [user.id] }
+    );
+    ui.notifications.info(
+        F('LUMENN_FRAME.Visit.SendDone', { user: user.name, scene: scene.name })
+    );
+    return true;
 }
 
 function handleRequestAsGM(payload, senderId) {
@@ -340,7 +427,7 @@ function showVisitBar(scene) {
     bar.id = 'lumenn-visit-bar';
     bar.className = 'lumenn-frame lf-visit-bar';
     bar.innerHTML = `<i class="fa-solid fa-eye" aria-hidden="true"></i>
-        <span><strong>${esc(scene.name)}</strong> · ${esc(L('LUMENN_FRAME.Visit.PrivateBanner'))}</span>
+        <span><strong>${esc(scene.navName || scene.name)}</strong> · ${esc(L('LUMENN_FRAME.Visit.PrivateBanner'))}</span>
         <button type="button" data-back><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i> ${esc(L('LUMENN_FRAME.Visit.Back'))}</button>`;
     bar.querySelector('[data-back]').addEventListener('click', () => endRealVisit());
     document.body.appendChild(bar);
@@ -350,13 +437,13 @@ function showVisitBar(scene) {
  * Leva o jogador à cena de verdade (só no cliente dele). Falhou: abre a janela com a imagem,
  * para ele nunca ficar sem nada.
  */
-async function startRealVisit(sceneId) {
+async function startRealVisit(sceneId, { keepVision = false } = {}) {
     const scene = game.scenes.get(sceneId);
     if (!scene) return;
     await endRealVisit({ goBack: false });
     visits.preview?.close();
     try {
-        const { restore } = await LumennCompat.visitScene(scene);
+        const { restore } = await LumennCompat.visitScene(scene, { keepVision });
         visits.real = { sceneId, restore, bar: showVisitBar(scene) };
     } catch (error) {
         console.warn('Lumenn Frame: a visita real falhou; abrindo a janela de imagem.', error);
@@ -392,6 +479,40 @@ function handleResultAsPlayer(payload, senderId) {
         ui.notifications.warn(L(`LUMENN_FRAME.Visit.Result.${payload.state}`));
     }
 }
+let sends = Promise.resolve();
+/** O mestre mandou ESTE jogador para uma cena. Não exige pedido nem cena liberada para visita. */
+function handleSendAsPlayer(payload, senderId) {
+    const verdict = validateVisitSend({
+        payload,
+        senderIsGM: game.users.get(senderId)?.isGM === true,
+        currentUserId: game.user.id,
+        sceneExists: (id) => game.scenes.has(id),
+    });
+    if (!verdict.ok)
+        return void console.warn(`Lumenn Frame: envio de cena ignorado (${verdict.reason}).`);
+    // Dois envios seguidos: o segundo espera o primeiro terminar, e vale o último.
+    sends = sends
+        .then(() => followSend(payload.sceneId))
+        .catch((error) => console.error('Lumenn Frame: falha ao seguir o envio do mestre.', error));
+    return sends;
+}
+async function followSend(sceneId) {
+    const idle = await LumennCompat.canvasIdle();
+    const scene = game.scenes.get(sceneId);
+    if (!scene) return;
+    // Sem canvas livre o core não troca de cena: não anunciar uma mudança que não houve.
+    if (!idle) return void ui.notifications.warn(L('LUMENN_FRAME.Visit.SendStuck'));
+    // Nome de navegação: o nome interno da cena pode ser segredo do mestre.
+    ui.notifications.info(
+        F('LUMENN_FRAME.Visit.SentByGM', { scene: scene.navName || scene.name })
+    );
+    if (!scene.active)
+        return startRealVisit(scene.id, { keepVision: LumennCompat.hasSightIn(scene) });
+    // Mandar para a cena da mesa é trazer o jogador de volta: sem faixa de visita privada.
+    visits.preview?.close();
+    await endRealVisit({ goBack: false });
+    if (game.scenes.viewed?.id !== scene.id) await scene.view();
+}
 /* ------------------------------- Roteamento ------------------------------- */
 /** Chamado pelo socket do módulo para todo `visit:*`. `senderId` vem do servidor. */
 export function handleVisitMessage(payload, senderId) {
@@ -402,6 +523,9 @@ export function handleVisitMessage(payload, senderId) {
             return handleCancelAsGM(payload, senderId);
         case 'visit:result':
             if (!LumennCompat.isGM()) return handleResultAsPlayer(payload, senderId);
+            return;
+        case 'visit:send':
+            if (!LumennCompat.isGM()) return handleSendAsPlayer(payload, senderId);
     }
 }
 export function registerVisits() {
@@ -417,6 +541,9 @@ export function registerVisits() {
     });
     clearInterval(visits.timer);
     if (!LumennCompat.isGM()) return;
+    Hooks.on('userConnected', () => {
+        if (visits.sendWindow?.rendered) visits.sendWindow.render();
+    });
     visits.timer = setInterval(() => {
         if (!isDesignatedGM()) return;
         const expired = visits.queue.expireDue();
@@ -431,6 +558,8 @@ export const LumennVisits = {
     request: requestVisit,
     cancel: cancelMyVisit,
     openPicker: openVisitPicker,
+    openSendPlayer,
+    sendPlayer: sendPlayerTo,
     end: endRealVisit,
     handle: handleVisitMessage,
     ttl: VISIT_TTL_MS,

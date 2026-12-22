@@ -4,6 +4,31 @@ As versões 0.0.x permanecem pré-validação de runtime em Foundry real. Semver
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
+> HUD do storyboard: cor por ligação, roteamento das ligações, Nota em janela, duração personalizada e correção de perda de texto nas Notas GM. **371 testes Node verdes.** Verificado no Foundry 14.371 isolado (:30001) só com o mestre: roteamento das ligações, cor por ligação (Inspector e janela "Cores"), janela da nota, edição de nota sem perder título nem corpo, rolagem do Inspector e duração de 12 s. Não testados em runtime: enviar um jogador específico, Transition Studio, lista de fontes e qualquer cliente de jogador. O `detect_changes` do GitNexus classificou o diff como crítico pela largura (`LumennGraphApp`, visitas, `runSceneTransition`).
+
+### Fixed
+
+- **Notas GM perdiam o texto**: mudar tamanho, âncora ou só o título/corpo de uma nota privada montava o patch sobre o nó redigido ("Nota GM", corpo vazio) e gravava esse vazio por cima do texto real em `gmNotes`. `#inspectorChange` e `#writeDraft` agora partem do nó com o texto hidratado (`#nodeForWrite`). Existia desde o 0.3.1.
+
+### Added
+
+- **Cor por ligação**: seletor no Inspector da ligação e janela **Cores** na barra do topo (uma linha por ligação, "usar cor" + seletor). Fica em `edge.color`, opcional, sem mudar `SCHEMA_VERSION`; sobrevive a fechar e reabrir.
+- **Roteamento das ligações** (`scripts/edge-routing.mjs`): lado do nó escolhido pela posição relativa, curva perpendicular à borda e faixas paralelas para ligações entre o mesmo par de nós. O gradiente passou a `userSpaceOnUse`, então ligação horizontal não some mais.
+- **Nota em janela**: o ícone de expandir abre título e texto inteiros num pop-up (`DialogV2`), editável pelo GM, só leitura nos demais.
+- **Duração da transição personalizada**: até 30 s no número do Estúdio e do Inspector (`MAX_TRANSITION_MS`); o controle deslizante segue em 10 s.
+- **Fontes dos títulos**: a lista soma as fontes registradas em `CONFIG.fontDefinitions` à lista fixa, sem duplicar e mantendo a fonte já salva.
+- Enviar jogador específico (somente GM, canal `visit:send`), com o remetente validado pelo id de socket do Foundry.
+
+### Changed
+
+- A rolagem do Inspector, do painel de Notas e da biblioteca é preservada ao editar uma ligação, sem redesenhar o painel inteiro nem perder foco e cursor (`scroll-keeper.mjs`, `field-drafts.mjs`).
+
+### Removed
+
+- A barra flutuante "Biblioteca de Hives" sobre o grafo. A mesma lista (arrastar, Inserir, Abrir, Exportar) continua no Inspector da Hive, e "Ver Hive" mostra o mapa.
+
 ## [0.3.1] - 2026-12-04
 
 > Correções de persistência na inicialização/importação (`LF-QA-01`) e confidencialidade do relatório e Notas GM (`LF-QA-02`), além da página de ajuda em `docs/index.html`. **338 testes Node verdes.** Verificado em Node (suíte completa + regressão `LF-QA-01/02`); runtime Foundry 14.367 GM + Player pendente de reteste pós-correção.

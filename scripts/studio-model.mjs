@@ -10,7 +10,9 @@
  */
 
 const MIN_MS = 200;
-const MAX_MS = 10000;
+/** Teto da duração de uma transição de cena (30 s): o mestre digita o valor que quiser até aqui. */
+export const MAX_TRANSITION_MS = 30000;
+const MAX_MS = MAX_TRANSITION_MS;
 
 export function transitionKind(type, filmEffectOf = () => null) {
     if (!type || type === 'cut') return 'cut';

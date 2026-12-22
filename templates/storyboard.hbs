@@ -28,6 +28,9 @@
       {{/if}}
       <button type="button" class="lf-top-btn{{#if hiveMap}} is-on{{/if}}" data-action="hive-map" title="{{label.viewHiveHint}}" aria-pressed="{{#if hiveMap}}true{{else}}false{{/if}}"><i class="fa-solid fa-map" aria-hidden="true"></i> {{label.viewHive}}</button>
       <button type="button" class="lf-top-btn" data-action="open-destinations" title="{{label.neuralDestinationsHint}}"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i> {{label.neuralDestinations}}</button>
+      {{#if editable}}
+      <button type="button" class="lf-top-btn" data-action="link-colors" title="{{label.linkColorsHint}}"><i class="fa-solid fa-palette" aria-hidden="true"></i> {{label.linkColors}}</button>
+      {{/if}}
     </div>
     {{/if}}
     <span class="lf-topbar-spacer"></span>
@@ -74,15 +77,28 @@
     </div>
 
     <div class="lf-viewport">
-      {{#if notesPanel.length}}
-      <details class="lf-notes-panel" open>
+      {{#if notesVisible}}
+      <details class="lf-notes-panel{{#if notesWide}} is-wide{{/if}}"{{#if notesOpen}} open{{/if}}>
         <summary><i class="fa-solid fa-note-sticky" aria-hidden="true"></i> {{label.notesPanel}} <span class="lf-notes-count">{{notesPanel.length}}</span></summary>
+        <button type="button" class="lf-notes-widen" data-notes-widen aria-pressed="{{#if notesWide}}true{{else}}false{{/if}}"><i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i> <span class="lf-when-narrow">{{label.notesWiden}}</span><span class="lf-when-wide">{{label.notesNarrow}}</span></button>
         {{#each notesPanel}}
         <div class="lf-note-entry{{#if this.anchored}} is-anchored{{/if}}">
-          <input type="text" data-note-field="data.title" data-note-id="{{this.id}}" value="{{this.title}}" placeholder="{{../label.title}}">
-          <textarea data-note-field="data.body" data-note-id="{{this.id}}" rows="3">{{this.body}}</textarea>
+          <input type="text" data-note-field="data.title" data-note-id="{{this.id}}" value="{{this.title}}" placeholder="{{../label.title}}" aria-label="{{../label.title}}">
+          <textarea class="lf-note-text" data-note-field="data.body" data-note-id="{{this.id}}" rows="2" placeholder="{{../label.body}}" aria-label="{{../label.body}}">{{this.body}}</textarea>
         </div>
         {{/each}}
+        {{#if notesAway.length}}
+        <details class="lf-notes-away"{{#if notesAwayOpen}} open{{/if}}>
+          <summary>{{label.notesAway}} <span class="lf-notes-count">{{notesAway.length}}</span></summary>
+          {{#each notesAway}}
+        <div class="lf-note-entry">
+          <span class="lf-note-place"><i class="fa-solid fa-link" aria-hidden="true"></i> {{this.nodeName}}</span>
+          <input type="text" data-note-field="data.title" data-note-id="{{this.id}}" value="{{this.title}}" placeholder="{{../label.title}}" aria-label="{{../label.title}}">
+          <textarea class="lf-note-text" data-note-field="data.body" data-note-id="{{this.id}}" rows="2" placeholder="{{../label.body}}" aria-label="{{../label.body}}">{{this.body}}</textarea>
+        </div>
+          {{/each}}
+        </details>
+        {{/if}}
       </details>
       {{/if}}
       {{#if hiveMap}}
@@ -198,6 +214,7 @@
             <div class="lf-node-title">{{this.data.title}}</div>
             <div class="lf-node-body">{{this.data.body}}</div>
             <div class="lf-node-tag"><i class="fa-solid fa-note-sticky"></i> Note</div>
+            <button type="button" class="lf-note-expand" data-note-expand="{{this.id}}" aria-expanded="false" aria-label="{{../label.noteExpand}}" data-tooltip="{{../label.noteExpand}}"><i class="fa-solid fa-up-right-and-down-left-from-center" aria-hidden="true"></i></button>
             {{/if}}
             {{#if (lumenn-eq this.type 'hive-ref')}}
             <div class="lf-node-thumb">
@@ -263,24 +280,7 @@
       <div class="lf-connect-hint">{{connectHint}}</div>
       {{/if}}
       {{#if editable}}
-      <details class="lf-library-dock">
-        <summary><i class="fa-solid fa-cubes"></i> {{label.hiveLibrary}} ({{library.length}})</summary>
-        {{#if library.length}}
-        <ul>
-          {{#each library}}
-          <li draggable="true" data-hive-drag="{{this.id}}">
-            <span class="lf-hive-name">{{this.name}} <small>{{this.rooms}} {{../label.hiveRooms}}</small></span>
-            <span class="lf-hive-btns">
-              <button type="button" data-insp-action="hive-insert" data-hive-id="{{this.id}}">{{../label.hiveInsert}}</button>
-              <button type="button" data-insp-action="hive-open" data-hive-id="{{this.id}}">{{../label.hiveOpen}}</button>
-            </span>
-          </li>
-          {{/each}}
-        </ul>
-        {{else}}
-        <p>{{label.groupToHiveHint}}</p>
-        {{/if}}
-      </details>
+      {{!-- A biblioteca de Hives (arrastar, Inserir, Abrir, Exportar) vive no Inspector, e "Ver Hive" mostra o mapa. --}}
       <details class="lf-audio-legend" aria-label="Legenda de áudio">
         <summary>{{label.legend}}</summary>
         <span class="lf-audio-key lf-audio-key-scene"><i></i>{{label.scene}}</span>
@@ -342,6 +342,9 @@
           {{/each}}
         </select>
         <label class="lf-insp-label lf-insp-check" title="{{label.visitableHint}}"><input type="checkbox" data-insp="data.visitable" {{#if inspector.node.data.visitable}}checked{{/if}}> {{label.visitable}}</label>
+        {{#if inspector.node.data.sceneId}}
+        <button type="button" data-insp-action="send-player"><i class="fa-solid fa-person-walking-arrow-right" aria-hidden="true"></i> {{label.sendPlayer}}</button>
+        {{/if}}
         {{/if}}
         {{#if inspector.hasConnections}}
         <h3 class="lf-insp-title">{{label.connections}}</h3>
@@ -429,7 +432,7 @@
         <label class="lf-insp-label">{{label.title}}</label>
         <input type="text" data-insp-input="data.title" value="{{inspector.node.data.title}}">
         <label class="lf-insp-label">{{label.body}}</label>
-        <textarea data-insp-input="data.body" rows="4">{{inspector.node.data.body}}</textarea>
+        <textarea class="lf-note-text" data-insp-input="data.body" rows="4">{{inspector.node.data.body}}</textarea>
         <label class="lf-insp-label">{{label.noteAnchor}}</label>
         <select data-insp="data.anchorNodeId">
           <option value="">{{label.noteAnchorNone}}</option>
@@ -520,6 +523,14 @@
         {{#if editable}}
         <label class="lf-insp-label">{{label.routeName}}</label>
         <input type="text" data-insp="label" value="{{inspector.routeLabel}}" placeholder="{{label.routeNameHint}}">
+        {{#if (lumenn-eq inspector.edgeType 'flow')}}
+        <label class="lf-insp-label" for="lf-link-color">{{label.linkColor}}</label>
+        <div class="lf-link-color">
+          <input type="color" id="lf-link-color" data-insp="color" value="{{inspector.linkColor}}" aria-describedby="lf-link-color-hint">
+          <button type="button" class="lf-link-color-reset" data-insp-action="reset-link-color" {{#unless inspector.hasLinkColor}}disabled{{/unless}}><i class="fa-solid fa-rotate-left" aria-hidden="true"></i> {{label.linkColorReset}}</button>
+        </div>
+        <p class="lf-insp-p lf-insp-hint" id="lf-link-color-hint">{{label.linkColorHint}}</p>
+        {{/if}}
         {{#if isGM}}
         <label class="lf-insp-label">{{label.routeCondition}}</label>
         <input type="text" data-insp="condition" value="{{inspector.routeCondition}}" placeholder="{{label.routeConditionHint}}">

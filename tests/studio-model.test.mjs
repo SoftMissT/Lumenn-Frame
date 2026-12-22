@@ -18,7 +18,9 @@ test('studioTimeline: duração limitada, corte na metade, shader e corte arrast
     assert.equal(shader.cut, 750);
     assert.equal(shader.scrubbable, true);
     assert.deepEqual(shader.marks.map((m) => m.id), ['start', 'cut', 'end']);
-    assert.equal(studioTimeline({ type: 'fade', duration: 99999 }, { filmEffectOf }).duration, 10000);
+    assert.equal(studioTimeline({ type: 'fade', duration: 99999 }, { filmEffectOf }).duration, 30000);
+    // Acima de 10 s agora vale: a duração é personalizável até o teto.
+    assert.equal(studioTimeline({ type: 'fade', duration: 15000 }, { filmEffectOf }).duration, 15000);
     assert.equal(studioTimeline({ type: 'fade', duration: 0 }, { filmEffectOf, defaultMs: 900 }).duration, 900);
     assert.equal(studioTimeline({ type: 'film:battle', duration: 1600 }, { filmEffectOf }).scrubbable, false);
     assert.equal(studioTimeline({ type: 'cut' }, { filmEffectOf }).duration, 600);

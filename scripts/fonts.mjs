@@ -28,6 +28,20 @@ export const TITLE_FONTS = Object.freeze([
     'Amiri',
 ]);
 
+// Mesma regra do filme (film-transitions.mjs): nome sem aspas nem separadores, que não quebra o CSS.
+const SAFE_FONT = /^[\p{L}\p{N} _-]{1,48}$/u;
+
+/**
+ * Fontes oferecidas para o título: as do módulo, depois todas as que o Foundry conhece
+ * (núcleo, mundo e outros módulos, via CONFIG.fontDefinitions), em ordem alfabética.
+ * `current` mantém visível uma fonte já gravada que não está mais registrada.
+ */
+export function availableTitleFonts(current = '', definitions = globalThis.CONFIG?.fontDefinitions) {
+    const registered = Object.keys(definitions ?? {}).sort((a, b) => a.localeCompare(b));
+    const all = [...TITLE_FONTS, ...registered, String(current ?? '').trim()];
+    return [...new Set(all.filter((font) => font && SAFE_FONT.test(font)))];
+}
+
 export function registerLumennFonts() {
     const defs = (globalThis.CONFIG ??= {}).fontDefinitions;
     if (!defs) return [];

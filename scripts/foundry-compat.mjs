@@ -85,14 +85,30 @@ export const LumennCompat = {
         if (typeof scene.preload === 'function') return Promise.resolve(scene.preload());
         return Promise.resolve(null);
     },
+    /** `Scene#view()` só avisa e não troca nada enquanto o canvas carrega: espera ele terminar. */
+    async canvasIdle({ timeoutMs = 20000, stepMs = 200 } = {}) {
+        for (let waited = 0; canvas?.loading && waited < timeoutMs; waited += stepMs)
+            await new Promise((resolve) => setTimeout(resolve, stepMs));
+        return !canvas?.loading;
+    },
+    /** O usuário deste cliente enxerga por algum token da cena? (mesma regra de visão do core) */
+    hasSightIn(scene) {
+        return scene.tokens.some(
+            (token) =>
+                !token.hidden &&
+                token.sight?.enabled === true &&
+                token.actor?.testUserPermission(game.user, 'OBSERVER') === true
+        );
+    },
     /**
      * Visita privada: leva SÓ este cliente à cena, sem tocar no servidor nem na mesa. Com a visão
      * de token ligada e sem token do jogador, `Scene#view()` deixa o canvas preto ("There is no
      * Token in this Scene…"); por isso a visão é desligada localmente (`updateSource` não grava)
      * antes de olhar. Devolve `restore()`, que religa o valor local. Medido no Foundry 14.367.
+     * `keepVision` deixa a visão como está, para quem já enxerga por um token na cena.
      */
-    async visitScene(scene) {
-        const original = scene.tokenVision === true;
+    async visitScene(scene, { keepVision = false } = {}) {
+        const original = !keepVision && scene.tokenVision === true;
         if (original) scene.updateSource({ tokenVision: false });
         const restore = () => {
             if (original) scene.updateSource({ tokenVision: true });
@@ -242,6 +258,7 @@ export const LumennCompat = {
                 Object.values(registry).some((d) => (d.id ?? d.transitionType) === type))
         );
     },
+    /** `timeout` precisa passar da duração da transição, senão o teto corta uma transição longa. */
     async waitForSceneTransition(scene, { timeout = 1e4, startWindow = 600 } = {}) {
         const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
         const t0 = performance.now();
@@ -279,18 +296,20 @@ export const LumennCompat = {
                     duration,
                 },
             };
+            // Transição longa (até 30 s): o teto de espera cresce junto, senão ela seria cortada.
+            const wait = { timeout: Math.max(1e4, (Number(duration) || 0) + 5000) };
             try {
                 await this.preloadScene(scene);
                 if (canActivate() && !playersTransition) {
                     await scene.view(options);
-                    await this.waitForSceneTransition(scene);
+                    await this.waitForSceneTransition(scene, wait);
                     await this.activateScene(scene, cutOptions, keep);
                 } else if (canActivate()) {
                     await this.activateScene(scene, options, keep);
-                    await this.waitForSceneTransition(scene);
+                    await this.waitForSceneTransition(scene, wait);
                 } else {
                     await scene.view(options);
-                    await this.waitForSceneTransition(scene);
+                    await this.waitForSceneTransition(scene, wait);
                 }
                 return 'native';
             } catch (error) {

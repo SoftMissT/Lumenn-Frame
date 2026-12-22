@@ -1,5 +1,12 @@
 import { filmEffectOf, filmIn, filmOut, filmTitle } from './film-transitions.mjs';
-import { formatMs, progressAt, studioTimeline, transitionKind } from './studio-model.mjs';
+import {
+    MAX_TRANSITION_MS,
+    formatMs,
+    progressAt,
+    studioTimeline,
+    transitionKind,
+} from './studio-model.mjs';
+import { fieldSelector, readScroll, redrawInPlace, writeScroll } from './scroll-keeper.mjs';
 
 const L = (key) => game.i18n.localize(key);
 const esc = (value) => foundry.utils.escapeHTML(String(value ?? ''));
@@ -20,6 +27,8 @@ const PRELOAD_LABEL = {
     error: 'LUMENN_FRAME.Studio.State.error',
     cancelled: 'LUMENN_FRAME.Studio.State.cancelled',
 };
+/** Caixas do estúdio com rolagem própria. */
+const SCROLLERS = ['.lf-st-links', '.lf-st-panel', '.lf-st-scenes'];
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -60,6 +69,8 @@ export class LumennStudioPanel {
     #videoMs = new Map();
     #resize = null;
     #gen = 0;
+    /** Rolagem anotada antes de o editor recriar o DOM em volta do estúdio. */
+    #scroll = [];
     constructor(source) {
         this.#source = source;
         this.#root = this.#build();
@@ -77,12 +88,18 @@ export class LumennStudioPanel {
     /** Encaixa o painel em `host`; na primeira vez, monta o monitor (precisa de tamanho real). */
     async mount(host, tab = 'transition') {
         if (!host) return;
-        if (this.#root.parentElement !== host) host.replaceChildren(this.#root);
+        const moved = this.#root.parentElement !== host;
+        if (moved) host.replaceChildren(this.#root);
         this.#setTab(tab);
+        if (moved) writeScroll(this.#root, this.#scroll);
         if (this.#ready) return false;
         this.#ready = true;
         await this.#init();
         return true;
+    }
+    /** Chamado antes de um render do editor: mover o painel de lugar zera a rolagem dele. */
+    rememberScroll() {
+        if (this.#root.isConnected) this.#scroll = readScroll(this.#root, SCROLLERS);
     }
     /** Só a lista da esquerda (efeito mudou, ligação nova). */
     refreshLinks() {
@@ -91,6 +108,9 @@ export class LumennStudioPanel {
     /** Troca a ligação mostrada (lista da esquerda, duplo clique no grafo, Inspector). */
     async showEdge() {
         this.#stop();
+        // Outra ligação: os ajustes começam do topo.
+        const panel = this.#root.querySelector('.lf-st-panel');
+        if (panel) panel.scrollTop = 0;
         await this.#refresh({ textures: true });
     }
     destroy() {
@@ -155,7 +175,7 @@ export class LumennStudioPanel {
         await this.#refresh({ textures: true });
     }
     /* -- Dados ------------------------------------------------------------ */
-    async #refresh({ textures = false } = {}) {
+    async #refresh({ textures = false, committed = null } = {}) {
         this.#data = this.#source.data();
         const root = this.element;
         if (!root) return;
@@ -174,7 +194,7 @@ export class LumennStudioPanel {
         const { from, to } = this.#data;
         root.querySelector('.lf-st-route').innerHTML = `<span class="lf-st-pill is-a">A</span>${esc(from.label)}<i class="fa-solid fa-arrow-right-long" aria-hidden="true"></i><span class="lf-st-pill is-b">B</span>${esc(to.label)}`;
         await this.#computeTimeline();
-        this.#drawSettings();
+        this.#drawSettings(committed);
         this.#drawSources();
         this.#drawScenes();
         if (textures) await this.#loadTextures();
@@ -210,7 +230,7 @@ export class LumennStudioPanel {
         });
     }
     /* -- Painel de ajustes ------------------------------------------------- */
-    #drawSettings() {
+    #drawSettings(committed = null) {
         const panel = this.element?.querySelector('.lf-st-panel');
         if (!panel || !this.#data) return;
         const d = this.#data;
@@ -236,8 +256,8 @@ export class LumennStudioPanel {
                 : kind === 'video'
                   ? `<p class="lf-st-note">${esc(L('LUMENN_FRAME.Studio.VideoLength'))} <strong>${esc(formatMs(this.#timeline.duration))}</strong></p>`
                   : `<label class="lf-st-field"><span>${esc(L('LUMENN_FRAME.Inspector.Duration'))}</span>
-						<span class="lf-st-range"><input type="range" min="0.2" max="5" step="0.05" data-unit="s" data-field="scene.duration" value="${sec(this.#timeline.duration)}" aria-label="${esc(L('LUMENN_FRAME.Inspector.Duration'))}">
-						<span class="lf-st-unit"><input type="number" min="0.2" max="10" step="0.1" data-unit="s" data-field="scene.duration" value="${sec(this.#timeline.duration)}"><em>s</em></span></span></label>`;
+						<span class="lf-st-range"><input type="range" min="0.2" max="10" step="0.05" data-unit="s" data-field="scene.duration" value="${sec(this.#timeline.duration)}" aria-label="${esc(L('LUMENN_FRAME.Inspector.Duration'))}">
+						<span class="lf-st-unit"><input type="number" min="0.2" max="${MAX_TRANSITION_MS / 1000}" step="0.1" data-unit="s" data-field="scene.duration" value="${sec(this.#timeline.duration)}" title="${esc(L('LUMENN_FRAME.Studio.DurationCustom'))}"><em>s</em></span></span></label>`;
         const colorRow =
             kind === 'cut'
                 ? ''
@@ -305,12 +325,13 @@ export class LumennStudioPanel {
 			<label class="lf-st-field"><span>${esc(L('LUMENN_FRAME.Inspector.Curve'))}</span><select data-field="audio.curve">${['linear', 'equal-power']
                 .map((curve) => `<option value="${curve}"${(audio.curve ?? 'linear') === curve ? ' selected' : ''}>${curve}</option>`)
                 .join('')}</select></label>`;
-        panel.innerHTML = `
+        const html = `
 			<h3 class="lf-st-h">${esc(L('LUMENN_FRAME.Studio.Scope'))}</h3>
 			${scopeRow}
 			${sceneBlock}
 			<h3 class="lf-st-h">${esc(L('LUMENN_FRAME.Inspector.AudioTransition'))}</h3>
 			${audioBlock}`;
+        redrawInPlace(this.element, '.lf-st-panel', (box) => (box.innerHTML = html), { committed });
         // Só áudio: o monitor avisa que a cena não muda nesta ligação.
         this.element?.querySelector('.lf-st-monitor')?.classList.toggle('is-audio-only', d.scope === 'audio');
     }
@@ -319,7 +340,7 @@ export class LumennStudioPanel {
         const nav = this.element?.querySelector('.lf-st-links');
         if (!nav) return;
         const links = this.#source.links?.() ?? [];
-        nav.innerHTML = `<h3 class="lf-st-h">${esc(L('LUMENN_FRAME.Studio.Links'))}</h3>${
+        const html = `<h3 class="lf-st-h">${esc(L('LUMENN_FRAME.Studio.Links'))}</h3>${
             links.length
                 ? `<ul>${links
                       .map(
@@ -331,6 +352,7 @@ export class LumennStudioPanel {
                       .join('')}</ul>`
                 : `<p class="lf-st-note">${esc(L('LUMENN_FRAME.Studio.NoLinks'))}</p>`
         }`;
+        redrawInPlace(this.element, '.lf-st-links', (box) => (box.innerHTML = html));
     }
     #drawSources() {
         const box = this.element?.querySelector('.lf-st-sources');
@@ -357,7 +379,7 @@ export class LumennStudioPanel {
         let cur = (patch.transition[root] = {});
         rest.slice(0, -1).forEach((key) => (cur = cur[key] = {}));
         cur[rest.at(-1)] = value;
-        await this.#save(patch);
+        await this.#save(patch, fieldSelector(event.target));
     }
     async #onPanelClick(event) {
         const scope = event.target.closest('[data-scope]')?.dataset.scope;
@@ -367,10 +389,10 @@ export class LumennStudioPanel {
         if (tile.dataset.type) await this.#save({ transition: { scene: { type: tile.dataset.type } } });
         else await this.#save({ transition: { scene: { video: { src: tile.dataset.stinger } } } });
     }
-    async #save(patch) {
+    async #save(patch, committed = null) {
         this.#stop();
         await this.#source.patchEdge(patch);
-        await this.#refresh({ textures: false });
+        await this.#refresh({ textures: false, committed });
     }
     /* -- Monitor ----------------------------------------------------------- */
     #setupPixi(monitor) {
@@ -671,7 +693,8 @@ export class LumennStudioPanel {
 					</div>
 				</article>`;
         };
-        pane.innerHTML = `<p class="lf-st-scenes-hint">${esc(L('LUMENN_FRAME.Studio.PreloadHint'))}</p><div class="lf-st-scene-grid">${card('a', this.#data.from)}${card('b', this.#data.to)}</div>`;
+        const html = `<p class="lf-st-scenes-hint">${esc(L('LUMENN_FRAME.Studio.PreloadHint'))}</p><div class="lf-st-scene-grid">${card('a', this.#data.from)}${card('b', this.#data.to)}</div>`;
+        redrawInPlace(this.element, '.lf-st-scenes', (box) => (box.innerHTML = html));
     }
     /** O tracker avisa: repinta só o selo da cena afetada. */
     paintPreload(sceneId) {
